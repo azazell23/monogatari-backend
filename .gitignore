@@ -1,0 +1,30 @@
+# ===== Dependency =====
+node_modules/
+
+# ===== Hasil build TypeScript =====
+dist/
+*.tsbuildinfo
+
+# ===== Environment (berisi password database) =====
+.env
+.env.*
+!.env.example
+
+# ===== Log =====
+logs/
+*.log
+npm-debug.log*
+
+# ===== Hasil tes =====
+coverage/
+
+# ===== Editor =====
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+
+# ===== Sistem operasi =====
+.DS_Store
+Thumbs.db
+desktop.ini

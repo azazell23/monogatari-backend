@@ -1,0 +1,24 @@
+import type { Client } from "pg";
+
+export async function up(client: Client) {
+  await client.query(`
+    CREATE TABLE review_logs (
+      id              bigserial PRIMARY KEY,
+      user_id         uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      card_id         bigint NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+      client_id       uuid NOT NULL UNIQUE,
+      rating          smallint NOT NULL CHECK (rating BETWEEN 1 AND 4),  -- 1 Lupa, 2 Sulit, 3 Bisa, 4 Mudah
+      state_before    smallint CHECK (state_before BETWEEN 0 AND 3),
+      elapsed_days    integer,
+      scheduled_days  integer,
+      help_used       boolean NOT NULL DEFAULT false,
+      reviewed_at     timestamptz NOT NULL
+    );
+  `);
+}
+
+export async function down(client: Client) {
+  await client.query(`
+    DROP TABLE IF EXISTS review_logs;
+  `);
+}

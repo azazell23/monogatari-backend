@@ -7,7 +7,6 @@ import {
   MeResponse,
   RegisterBody,
 } from "../../../modules/auth/auth.schema.js";
-import { User } from "../../../modules/user/user.schema.js";
 import { createSubscriptionService } from "../../../modules/subscription/subscription.service.js";
 
 const auth: FastifyPluginAsyncTypebox = async (app) => {

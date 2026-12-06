@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import type { User } from "../user/user.schema.js";
 import type { LoginBody, MeResponse, RegisterBody } from "./auth.schema.js";
 import type { SubscriptionService } from "../subscription/subscription.service.js";
+import type { UserService } from "../user/user.service.js";
 
 const BCRYPT_COST = 10;
 
@@ -49,10 +50,6 @@ export function createAuthService(
           const row = rows[0];
           if (!row) throw new Error("INSERT users tidak mengembalikan data");
 
-          await client.query(
-            "INSERT INTO user_profiles (user_id) VALUES ($1)",
-            [row.id],
-          );
           return toUser(row);
         });
       } catch (err) {

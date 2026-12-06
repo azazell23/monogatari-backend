@@ -6,7 +6,7 @@ import type { TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 
 const envSchema = {
   type: "object",
-  required: ["DB_USER", "DB_PASSWORD", "DB_NAME"],
+  required: ["DB_USER", "DB_PASSWORD", "DB_NAME", "JWT_SECRET"],
   properties: {
     NODE_ENV: { type: "string", default: "development" },
     HOST: { type: "string", default: "0.0.0.0" },
@@ -16,6 +16,9 @@ const envSchema = {
     DB_USER: { type: "string" },
     DB_PASSWORD: { type: "string" },
     DB_NAME: { type: "string" },
+
+    JWT_SECRET: { type: "string", minLength: 32 },
+    JWT_EXPIRES_IN: { type: "string", default: "30d" },
   },
 };
 
@@ -30,7 +33,11 @@ export async function buildApp(opts: FastifyServerOptions = {}) {
   await app.register(autoload, {
     dir: join(import.meta.dirname, "routes"),
     options: { prefix: "/api" },
-  }); // 3. route
+    routeParams: true,
+    autoHooks: true,
+    cascadeHooks: true,
+    ignorePattern: /\.test\.ts$/,
+  });
 
   return app;
 }

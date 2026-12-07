@@ -6,7 +6,7 @@ export function createKanaHandler(service: KanaService) {
   return {
     async getKanaByGroup(req: FastifyRequest<{ Params: KanaGroupParams }>) {
       const key = req.params.key;
-      const kana = service.getKanaByGroup({ key });
+      const kana = await service.getKanaByGroup({ key });
       return kana;
     },
   };

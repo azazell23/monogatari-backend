@@ -13,7 +13,6 @@ export async function up(client: Client) {
       story_id         text REFERENCES stories(id),
       new_chars        text,
       exercise_set_id  text REFERENCES question_sets(id),
-      test_set_id      text REFERENCES question_sets(id),
       status           text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'coming', 'published'))
     );
   `);

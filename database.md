@@ -160,6 +160,10 @@ Konjugasi dan penulisan lain, hasil skrip `tools/jmdict`. Dipakai importer untuk
 |---|---|---|
 | `word_id` | text, PK, FK → `word` | Kata bakunya |
 | `form` | text, PK | Bentuk lain, misalnya "食べます", "食べて", "食べない" |
+| `form_type` | text | Jenis bentuk, misalnya `masu` |
+| `romaji` | text, NULL | Romaji bentuk kata, misalnya `tabemasu` |
+| `note` | text, NULL | Catatan penggunaan bentuk |
+| `order_no` | smallint, NULL | Urutan tampil di aplikasi |
 
 ### `story`: cerita
 Asal: `STORIES`.

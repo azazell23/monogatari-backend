@@ -13,6 +13,8 @@ const kana: FastifyPluginAsyncTypebox = async (app) => {
     "/:key",
     {
       schema: {
+        tags: ["Kana"],
+        summary: "Get kana in a group",
         params: KanaGroupParams,
         response: { 200: Type.Array(Kana) },
       },

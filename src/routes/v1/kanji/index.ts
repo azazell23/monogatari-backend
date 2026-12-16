@@ -13,6 +13,8 @@ const kanji: FastifyPluginAsyncTypebox = async (app) => {
     "/:kanji_char",
     {
       schema: {
+        tags: ["Kanji"],
+        summary: "Get kanji by character",
         params: KanjiParams,
         response: { 200: Kanji },
       },

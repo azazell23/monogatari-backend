@@ -11,6 +11,8 @@ const words: FastifyPluginAsyncTypebox = async (app) => {
     {
       config: { public: false },
       schema: {
+        tags: ["Words"],
+        summary: "Get a word by ID",
         params: WordParams,
         response: { 200: Word },
       },

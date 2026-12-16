@@ -18,7 +18,13 @@ const auth: FastifyPluginAsyncTypebox = async (app) => {
     "/register",
     {
       config: { public: true },
-      schema: { body: RegisterBody, response: { 201: AuthResponse } },
+      schema: {
+        tags: ["Auth"],
+        summary: "Register a user",
+        security: [],
+        body: RegisterBody,
+        response: { 201: AuthResponse },
+      },
     },
     handler.register,
   );
@@ -28,7 +34,13 @@ const auth: FastifyPluginAsyncTypebox = async (app) => {
     "/login",
     {
       config: { public: true },
-      schema: { body: LoginBody, response: { 200: AuthResponse } },
+      schema: {
+        tags: ["Auth"],
+        summary: "Log in",
+        security: [],
+        body: LoginBody,
+        response: { 200: AuthResponse },
+      },
     },
     handler.login,
   );
@@ -37,7 +49,11 @@ const auth: FastifyPluginAsyncTypebox = async (app) => {
     "/me",
     {
       config: { public: false },
-      schema: { response: { 200: MeResponse } },
+      schema: {
+        tags: ["Auth"],
+        summary: "Get the current user",
+        response: { 200: MeResponse },
+      },
     },
     handler.me,
   );

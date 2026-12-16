@@ -30,6 +30,8 @@ const meetings: FastifyPluginAsyncTypebox = async (app) => {
     {
       config: { public: false },
       schema: {
+        tags: ["Meetings"],
+        summary: "Get a meeting and the user's progress",
         params: MeetingParams,
         response: { 200: MeetingWithProgress },
       },
@@ -42,6 +44,8 @@ const meetings: FastifyPluginAsyncTypebox = async (app) => {
     {
       config: { public: false },
       schema: {
+        tags: ["Meetings"],
+        summary: "Create meeting progress",
         Params: MeetingParams,
         response: { 200: MeetingProgress },
       },
@@ -54,6 +58,8 @@ const meetings: FastifyPluginAsyncTypebox = async (app) => {
     {
       config: { public: false },
       schema: {
+        tags: ["Meetings"],
+        summary: "Complete a meeting step",
         params: MeetingParams,
         body: UpdateProgressBody,
         response: { 200: MeetingProgress },
@@ -67,6 +73,8 @@ const meetings: FastifyPluginAsyncTypebox = async (app) => {
     {
       config: { public: false },
       schema: {
+        tags: ["Meetings"],
+        summary: "Get the next available meeting",
         response: { 200: SimplerMeeting },
       },
     },

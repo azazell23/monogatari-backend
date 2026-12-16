@@ -13,6 +13,8 @@ const story: FastifyPluginAsyncTypebox = async (app) => {
     {
       config: { public: false },
       schema: {
+        tags: ["Stories"],
+        summary: "Get a story",
         params: StoryParams,
         response: { 200: Story },
       },
@@ -25,6 +27,8 @@ const story: FastifyPluginAsyncTypebox = async (app) => {
     {
       config: { public: false },
       schema: {
+        tags: ["Stories"],
+        summary: "Get a simplified story",
         params: StoryParams,
         response: { 200: SimplerStory },
       },

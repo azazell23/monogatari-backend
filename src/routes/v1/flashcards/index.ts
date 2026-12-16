@@ -16,6 +16,8 @@ const flashcards: FastifyPluginAsyncTypebox = async (app) => {
     "/",
     {
       schema: {
+        tags: ["Flashcards"],
+        summary: "Create a flashcard",
         body: NewFlashcard,
         response: { 201: Flashcard },
       },
@@ -27,6 +29,8 @@ const flashcards: FastifyPluginAsyncTypebox = async (app) => {
     "/due",
     {
       schema: {
+        tags: ["Flashcards"],
+        summary: "Get due flashcards for the current user",
         response: { 200: Type.Array(Flashcard) },
       },
     },

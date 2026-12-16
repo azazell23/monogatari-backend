@@ -18,7 +18,12 @@ const question: FastifyPluginAsyncTypebox = async (app) => {
     "/:set_id",
     {
       config: { public: false },
-      schema: { params: QuestionSetParams, response: { 200: QuestionSet } },
+      schema: {
+        tags: ["Question sets"],
+        summary: "Get a question set",
+        params: QuestionSetParams,
+        response: { 200: QuestionSet },
+      },
     },
     handler.getQuestionBySetId,
   );

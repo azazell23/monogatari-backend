@@ -12,7 +12,12 @@ const users: FastifyPluginAsyncTypebox = async (app) => {
     "/profile",
     {
       config: { public: false },
-      schema: { body: SetProfileBody, response: { 201: UserProfile } },
+      schema: {
+        tags: ["Users"],
+        summary: "Update the current user's profile",
+        body: SetProfileBody,
+        response: { 201: UserProfile },
+      },
     },
     handler.setProfile,
   );

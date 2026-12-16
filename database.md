@@ -50,7 +50,7 @@ Satu pertemuan berisi materi huruf atau kanji, satu cerita, latihan, dan kadang 
 | `phase_id` | smallint, FK → `phase` | Fase tempat pertemuan ini | `ph` (+1) |
 | `title` | text | Judul yang tampil, misalnya "あ い う え お" atau "日 · 人" | `title` |
 | `subtitle` | text | Keterangan tambahan untuk pertemuan yang segera hadir | `COMING.sub` |
-| `learn_type` | text | Jenis materi: `kana` (huruf) atau `kanji`. Kosong untuk yang segera hadir | `learn.type` |
+| `learn_type -potentially deleted-` | text | Jenis materi: `kana` (huruf) atau `kanji`. Kosong untuk yang segera hadir | `learn.type` |
 | `kana_group_key` | text, FK → `kana_group` | Kelompok huruf yang dipelajari (kalau `learn_type` = kana) | `learn.key` |
 | `story_id` | text, FK → `story` | Cerita yang dibaca di pertemuan ini | `story` |
 | `new_chars` | text | Huruf baru yang diberi warna merah di cerita, misalnya "あいうえお" | `mark` |

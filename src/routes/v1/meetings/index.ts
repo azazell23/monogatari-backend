@@ -1,0 +1,77 @@
+import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import { createKanaService } from "../../../modules/kana/kana.service.js";
+import { createKanjiService } from "../../../modules/kanji/kanji.service.js";
+import { createMeetingHandler } from "../../../modules/meeting/meeting.handler.js";
+import { createMeetingService } from "../../../modules/meeting/meeting.service.js";
+import {
+  MeetingParams,
+  MeetingProgress,
+  MeetingWithProgress,
+  SimplerMeeting,
+  UpdateProgressBody,
+} from "../../../modules/meeting/meeting.schema.js";
+import { createQuestionService } from "../../../modules/question/question.service.js";
+import { createStoryService } from "../../../modules/story/story.service.js";
+import { createWordService } from "../../../modules/word/word.service.js";
+
+const meetings: FastifyPluginAsyncTypebox = async (app) => {
+  const wordService = createWordService(app);
+  const handler = createMeetingHandler(
+    createMeetingService(app, {
+      kana: createKanaService(app),
+      kanji: createKanjiService(app),
+      story: createStoryService(app, wordService),
+      question: createQuestionService(app),
+    }),
+  );
+
+  app.get(
+    "/:id",
+    {
+      config: { public: false },
+      schema: {
+        params: MeetingParams,
+        response: { 200: MeetingWithProgress },
+      },
+    },
+    handler.getMeetingById,
+  );
+
+  app.post(
+    "/progress/:id",
+    {
+      config: { public: false },
+      schema: {
+        Params: MeetingParams,
+        response: { 200: MeetingProgress },
+      },
+    },
+    handler.createProgress,
+  );
+
+  app.patch(
+    "/progress/:id/complete-step",
+    {
+      config: { public: false },
+      schema: {
+        params: MeetingParams,
+        body: UpdateProgressBody,
+        response: { 200: MeetingProgress },
+      },
+    },
+    handler.completeStep,
+  );
+
+  app.get(
+    "/next",
+    {
+      config: { public: false },
+      schema: {
+        response: { 200: SimplerMeeting },
+      },
+    },
+    handler.getNextMeeting,
+  );
+};
+
+export default meetings;

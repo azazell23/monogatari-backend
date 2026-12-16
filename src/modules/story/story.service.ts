@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type {
   LineToken,
   Scene,
+  SimplerStory,
   Story,
   StoryLine,
   StoryParams,
@@ -55,7 +56,6 @@ function toLineToken(row: LineTokenRow, word: Word | null): LineToken {
 function toStoryLine(row: StoryLineRow, tokens: LineToken[]): StoryLine {
   return {
     id: row.id,
-    orderNo: row.order_no,
     speaker: row.speaker,
     translation: row.translation,
     tokens,
@@ -65,10 +65,21 @@ function toStoryLine(row: StoryLineRow, tokens: LineToken[]): StoryLine {
 function toScene(row: SceneRow, lines: StoryLine[]): Scene {
   return {
     id: row.id,
-    orderNo: row.order_no,
     bg: row.bg,
     caption: row.caption,
     lines,
+  };
+}
+
+function toSimplerStory(row: StoryRow): SimplerStory {
+  return {
+    id: row.id,
+    title: row.title,
+    tag: row.tag,
+    series: row.series,
+    partNo: row.part_no,
+    tip: row.tip,
+    image: row.image,
   };
 }
 
@@ -121,7 +132,6 @@ export function createStoryService(app: FastifyInstance, words: WordService) {
           SELECT
             id,
             scene_id,
-            order_no,
             speaker,
             translation
           FROM
@@ -155,6 +165,7 @@ export function createStoryService(app: FastifyInstance, words: WordService) {
           WHERE
             line_id = ANY($1)
           ORDER BY
+            line_id,
             order_no;
           `,
           [lineIds],
@@ -218,6 +229,31 @@ export function createStoryService(app: FastifyInstance, words: WordService) {
           toScene(scene, linesBySceneId.get(scene.id) ?? []),
         ),
       };
+    },
+
+    async getSimplerStoryById(input: StoryParams): Promise<SimplerStory> {
+      const { rows: storyRows } = await app.pg.query<StoryRow>(
+        ` 
+        SELECT
+          id, 
+          title,
+          tag,
+          series,
+          part_no,
+          tip,
+          image
+        FROM
+          stories
+        WHERE
+          id = $1;
+        `,
+        [input.id],
+      );
+      const story = storyRows[0];
+      if (!story) {
+        throw app.httpErrors.notFound(`Story "${input.id}" not found`);
+      }
+      return toSimplerStory(story);
     },
   };
 }

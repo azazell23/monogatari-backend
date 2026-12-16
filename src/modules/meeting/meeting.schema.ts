@@ -1,0 +1,120 @@
+import Type, { type Static } from "typebox";
+import { KanaGroup } from "../kana/kana.schema.js";
+import { Kanji } from "../kanji/kanji.schema.js";
+import { QuestionSet } from "../question/question.schema.js";
+import { SimplerStory, Story } from "../story/story.schema.js";
+
+export const MeetingLearnType = Type.Union([
+  Type.Literal("kana"),
+  Type.Literal("kanji"),
+]);
+export type MeetingLearnType = Static<typeof MeetingLearnType>;
+
+export const MeetingStatus = Type.Union([
+  Type.Literal("draft"),
+  Type.Literal("coming"),
+  Type.Literal("published"),
+]);
+export type MeetingStatus = Static<typeof MeetingStatus>;
+
+export const MeetingPhase = Type.Object({
+  id: Type.Integer(),
+  name: Type.String(),
+  subtitle: Type.Union([Type.String(), Type.Null()]),
+});
+export type MeetingPhase = Static<typeof MeetingPhase>;
+
+export const KanaLearningContent = Type.Object({
+  type: Type.Literal("kana"),
+  group: KanaGroup,
+});
+export type KanaLearningContent = Static<typeof KanaLearningContent>;
+
+export const KanjiLearningContent = Type.Object({
+  type: Type.Literal("kanji"),
+  kanji: Type.Array(Kanji),
+});
+export type KanjiLearningContent = Static<typeof KanjiLearningContent>;
+
+export const MeetingLearningContent = Type.Union([
+  KanaLearningContent,
+  KanjiLearningContent,
+  Type.Null(),
+]);
+export type MeetingLearningContent = Static<typeof MeetingLearningContent>;
+
+/*
+  main object for meeting, which includes all the necessary information about a meeting, including its phase, title, status, learning content, story, and exercise.
+*/
+export const Meeting = Type.Object({
+  id: Type.String(),
+  phase: MeetingPhase,
+  title: Type.String(),
+  subtitle: Type.Union([Type.String(), Type.Null()]),
+  status: MeetingStatus,
+  learnType: Type.Union([MeetingLearnType, Type.Null()]),
+  newChars: Type.Union([Type.String(), Type.Null()]),
+  learningContent: MeetingLearningContent,
+  story: Type.Union([Story, Type.Null()]),
+  exercise: Type.Union([QuestionSet, Type.Null()]),
+});
+export type Meeting = Static<typeof Meeting>;
+
+export const MeetingProgress = Type.Object({
+  startedOn: Type.String({ format: "date" }),
+  learnDoneAt: Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+  storyDoneAt: Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+  exerciseDoneAt: Type.Union([
+    Type.String({ format: "date-time" }),
+    Type.Null(),
+  ]),
+});
+export type MeetingProgress = Static<typeof MeetingProgress>;
+
+export const MeetingWithProgress = Type.Object({
+  meeting: Meeting,
+  progress: MeetingProgress,
+});
+export type MeetingWithProgress = Static<typeof MeetingWithProgress>;
+
+export const SimplerMeeting = Type.Intersect([
+  Type.Omit(Meeting, ["learningContent", "exercise", "story"]),
+  Type.Object({
+    story: SimplerStory,
+  }),
+]);
+export type SimplerMeeting = Static<typeof SimplerMeeting>;
+
+/*
+  params for meeting routes, which includes the meeting ID as a string.
+*/
+
+export const MeetingParams = Type.Object({
+  id: Type.String({ minLength: 1 }),
+});
+export type MeetingParams = Static<typeof MeetingParams>;
+
+export const CreateProgressBody = Type.Object({
+  userId: Type.String({ minLength: 1 }),
+  meetingId: Type.String({ minLength: 1 }),
+});
+export type CreateProgressBody = Static<typeof CreateProgressBody>;
+
+export const ProgressStep = Type.Union([
+  Type.Literal("learn"),
+  Type.Literal("story"),
+  Type.Literal("exercise"),
+]);
+export type ProgressStep = Static<typeof ProgressStep>;
+
+export const UpdateProgressBody = Type.Object({
+  step: ProgressStep,
+});
+export type UpdateProgressBody = Static<typeof UpdateProgressBody>;
+
+export const CompleteStepBody = Type.Object({
+  userId: Type.String({ minLength: 1 }),
+  meetingId: Type.String({ minLength: 1 }),
+  step: ProgressStep,
+});
+export type CompleteStepBody = Static<typeof CompleteStepBody>;

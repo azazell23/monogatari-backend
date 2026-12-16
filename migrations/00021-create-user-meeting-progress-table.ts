@@ -5,7 +5,7 @@ export async function up(client: Client) {
     CREATE TABLE user_meeting_progress (
       user_id           uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       meeting_id        text NOT NULL REFERENCES meetings(id),
-      started_on        date,
+      started_on        date DEFAULT now(),
       learn_done_at     timestamptz,
       story_done_at     timestamptz,
       exercise_done_at  timestamptz,

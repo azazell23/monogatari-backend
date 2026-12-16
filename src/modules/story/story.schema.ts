@@ -44,6 +44,9 @@ export const Story = Type.Object({
 });
 export type Story = Static<typeof Story>;
 
+export const SimplerStory = Type.Omit(Story, ["scenes"]);
+export type SimplerStory = Static<typeof SimplerStory>;
+
 export const StoryParams = Type.Object({
   id: Type.String({ minLength: 1 }),
 });

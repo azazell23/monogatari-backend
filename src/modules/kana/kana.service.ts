@@ -1,5 +1,10 @@
 import type { FastifyInstance } from "fastify";
-import type { Kana, KanaGroupParams } from "./kana.schema.js";
+import type {
+  Kana,
+  KanaGroup,
+  KanaGroupParams,
+  KanaScript,
+} from "./kana.schema.js";
 
 type KanaRow = {
   char: string;
@@ -7,6 +12,12 @@ type KanaRow = {
   tip: string | null;
   example_word: string | null;
   example_gloss: string | null;
+};
+
+type KanaGroupRow = {
+  key: string;
+  script: KanaScript;
+  row_char: string;
 };
 
 function toKana(row: KanaRow): Kana {
@@ -21,6 +32,34 @@ function toKana(row: KanaRow): Kana {
 
 export function createKanaService(app: FastifyInstance) {
   return {
+    async getKanaGroupByKey(input: KanaGroupParams): Promise<KanaGroup> {
+      const { rows } = await app.pg.query<KanaGroupRow>(
+        `
+        SELECT
+          "key",
+          script,
+          row_char
+        FROM
+          kana_groups
+        WHERE
+          "key" = $1;
+        `,
+        [input.key],
+      );
+      const group = rows[0];
+      if (!group) {
+        throw app.httpErrors.notFound(
+          `Kana group "${input.key}" not found`,
+        );
+      }
+
+      return {
+        key: group.key,
+        script: group.script,
+        rowChar: group.row_char,
+        kana: await this.getKanaByGroup(input),
+      };
+    },
     async getKanaByGroup(input: KanaGroupParams): Promise<Kana[]> {
       const { key } = input;
       const { rows } = await app.pg.query<KanaRow>(

@@ -7,5 +7,8 @@ export function createStoryHandler(service: StoryService) {
     async getStoryById(req: FastifyRequest<{ Params: StoryParams }>) {
       return service.getStoryById(req.params);
     },
+    async getSimplerStoryById(req: FastifyRequest<{ Params: StoryParams }>) {
+      return service.getSimplerStoryById(req.params);
+    },
   };
 }

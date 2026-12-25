@@ -5,13 +5,10 @@ export async function up(client: Client) {
     CREATE TABLE cards (
       id                 bigserial PRIMARY KEY,
       user_id            uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      card_key           text NOT NULL,                 -- word:ohayou, kana:か, kanji:日, custom:...
-      kind               text NOT NULL CHECK (kind IN ('word', 'kana', 'kanji', 'custom')),
       word_id            integer REFERENCES words(id),
       kana_char          text REFERENCES kana(char),
       kanji_char         text REFERENCES kanji(char),
-      source             text CHECK (source IN ('meeting', 'sim_wrong', 'custom')),
-      source_meeting_id  text REFERENCES meetings(id),
+      question_id        integer REFERENCES questions(id),
       added_at           timestamptz NOT NULL DEFAULT now(),
       -- kolom FSRS (sama dengan objek Card di ts-fsrs)
       due                timestamptz NOT NULL,
@@ -25,15 +22,12 @@ export async function up(client: Client) {
       state              smallint NOT NULL DEFAULT 0 CHECK (state BETWEEN 0 AND 3),
       last_review        timestamptz,
       updated_at         timestamptz NOT NULL DEFAULT now(),
-      deleted_at         timestamptz,
-      UNIQUE (user_id, card_key),
-      -- hanya kolom isi yang sesuai kind yang boleh terisi
-      CHECK (
-        (kind = 'word'   AND word_id IS NOT NULL AND kana_char IS NULL AND kanji_char IS NULL) OR
-        (kind = 'kana'   AND kana_char IS NOT NULL AND word_id IS NULL AND kanji_char IS NULL) OR
-        (kind = 'kanji'  AND kanji_char IS NOT NULL AND word_id IS NULL AND kana_char IS NULL)
-      )
-        );
+      CHECK (num_nonnulls(word_id, kana_char, kanji_char, question_id) = 1),
+      UNIQUE (user_id, word_id),
+      UNIQUE (user_id, kana_char),
+      UNIQUE (user_id, kanji_char),
+      UNIQUE (user_id, question_id)
+    );
   `);
 }
 

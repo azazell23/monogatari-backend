@@ -5,9 +5,8 @@ export async function up(client: Client) {
     CREATE TABLE meetings (
       id               text PRIMARY KEY,                -- m1, m2, ... / c1, c2
       order_no         smallint NOT NULL UNIQUE,
-      phase_id         smallint NOT NULL REFERENCES phases(id),
+      phase_id         smallint NOT NULL REFERENCES phases(id) ON DELETE CASCADE,
       title            text NOT NULL,
-      subtitle         text,
       learn_type       text CHECK (learn_type IN ('kana', 'kanji')),
       kana_group_key   text REFERENCES kana_groups(key),
       status           text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published'))

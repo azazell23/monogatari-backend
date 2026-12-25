@@ -7,11 +7,9 @@ export async function up(client: Client) {
       user_id            uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       card_key           text NOT NULL,                 -- word:ohayou, kana:か, kanji:日, custom:...
       kind               text NOT NULL CHECK (kind IN ('word', 'kana', 'kanji', 'custom')),
-      word_id            text REFERENCES words(id),
+      word_id            integer REFERENCES words(id),
       kana_char          text REFERENCES kana(char),
       kanji_char         text REFERENCES kanji(char),
-      front              text,
-      back               text,
       source             text CHECK (source IN ('meeting', 'sim_wrong', 'custom')),
       source_meeting_id  text REFERENCES meetings(id),
       added_at           timestamptz NOT NULL DEFAULT now(),
@@ -33,9 +31,7 @@ export async function up(client: Client) {
       CHECK (
         (kind = 'word'   AND word_id IS NOT NULL AND kana_char IS NULL AND kanji_char IS NULL) OR
         (kind = 'kana'   AND kana_char IS NOT NULL AND word_id IS NULL AND kanji_char IS NULL) OR
-        (kind = 'kanji'  AND kanji_char IS NOT NULL AND word_id IS NULL AND kana_char IS NULL) OR
-        (kind = 'custom' AND front IS NOT NULL AND back IS NOT NULL
-                        AND word_id IS NULL AND kana_char IS NULL AND kanji_char IS NULL)
+        (kind = 'kanji'  AND kanji_char IS NOT NULL AND word_id IS NULL AND kana_char IS NULL)
       )
         );
   `);

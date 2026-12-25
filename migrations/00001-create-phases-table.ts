@@ -4,8 +4,7 @@ export async function up(client: Client) {
   await client.query(`
     CREATE TABLE phases (
         id        smallint PRIMARY KEY,
-        name      text NOT NULL,
-        subtitle  text
+        level     text NOT NULL
     );
   `);
 }

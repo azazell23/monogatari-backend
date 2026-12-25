@@ -9,7 +9,7 @@ export async function up(client: Client) {
       surface   text NOT NULL,
       furigana  text,
       romaji    text,
-      word_id   text REFERENCES words(id),
+      word_id   integer REFERENCES words(id),
       UNIQUE (line_id, order_no)
     );
   `);

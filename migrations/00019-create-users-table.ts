@@ -8,6 +8,8 @@ export async function up(client: Client) {
       name           text NOT NULL,
       email          text NOT NULL UNIQUE,
       password_hash  text NOT NULL,
+      tickets        int NOT NULL DEFAULT 0,
+      trial_taken    boolean NOT NULL DEFAULT false,
       created_at     timestamptz NOT NULL DEFAULT now(),
       last_login_at  timestamptz
     );

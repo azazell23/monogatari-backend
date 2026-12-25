@@ -1,4 +1,5 @@
-// Terjemahan Jepang → Indonesia lewat DeepL, dipakai untuk draf arti kata baru.
+// Terjemahan ke Indonesia lewat DeepL, dipakai untuk draf arti kata (Jepang → Indonesia)
+// dan draf arti kanji (Inggris dari KANJIDIC2 → Indonesia).
 // Key free berakhiran ":fx" → api-free.deepl.com. DEEPL_API_URL hanya untuk mock saat tes.
 
 const MAX_TEXTS = 50; // batas DeepL per request
@@ -20,6 +21,15 @@ export async function translateJaToId(
   texts: string[],
   context: string,
 ): Promise<string[]> {
+  return translateToId(config, texts, { source: "JA", context });
+}
+
+/** Sama seperti translateJaToId, tapi bahasa sumbernya bisa dipilih. */
+export async function translateToId(
+  config: DeeplConfig,
+  texts: string[],
+  opts: { source: "JA" | "EN"; context?: string },
+): Promise<string[]> {
   if (!config.apiKey) throw new Error("DEEPL_API_KEY belum diisi");
   const base =
     config.apiUrl ??
@@ -31,10 +41,10 @@ export async function translateJaToId(
   for (let i = 0; i < texts.length; i += MAX_TEXTS) {
     const body = JSON.stringify({
       text: texts.slice(i, i + MAX_TEXTS),
-      source_lang: "JA",
+      source_lang: opts.source,
       target_lang: "ID",
       split_sentences: "0", // teks berupa kata, jangan dipecah per kalimat
-      context,
+      ...(opts.context ? { context: opts.context } : {}),
     });
     let res: Response | undefined;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {

@@ -6,7 +6,8 @@ export async function up(client: Client) {
       meeting_id  text NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
       kanji_char  text NOT NULL REFERENCES kanji(char),
       order_no    smallint NOT NULL,
-      PRIMARY KEY (meeting_id, kanji_char)
+      PRIMARY KEY (meeting_id, kanji_char),
+      UNIQUE      (kanji_char)
     );
   `);
 }

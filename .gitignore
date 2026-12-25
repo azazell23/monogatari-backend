@@ -37,3 +37,4 @@ data/*.zip
 data/kanjidic2-*.json
 data/kanjivg/
 data/jkindrix/*.json
+data/

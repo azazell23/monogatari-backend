@@ -19,7 +19,8 @@
     "kanji:import": "tsx --env-file=.env scripts/kanji-import.ts",
     "kana:suggest": "tsx --env-file=.env scripts/kana-suggest.ts",
     "kana:import": "tsx --env-file=.env scripts/kana-import.ts",
-    "jmdict:load": "tsx --env-file=.env scripts/jmdict-load.ts --jmdict data/jmdict-eng-3.6.2.json --conj data/jkindrix/conjugations.json"
+    "jmdict:load": "tsx --env-file=.env scripts/jmdict-load.ts --jmdict data/jmdict-eng-3.6.2.json --conj data/jkindrix/conjugations.json",
+    "kanjidic:load": "tsx --env-file=.env scripts/kanjidic-load.ts --kanjidic data/kanjidic2-en-3.6.2.json"
   },
   "keywords": [],
   "author": "",

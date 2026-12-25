@@ -10,10 +10,7 @@ export async function up(client: Client) {
       subtitle         text,
       learn_type       text CHECK (learn_type IN ('kana', 'kanji')),
       kana_group_key   text REFERENCES kana_groups(key),
-      story_id         text REFERENCES stories(id),
-      new_chars        text,
-      exercise_set_id  text REFERENCES question_sets(id),
-      status           text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'coming', 'published'))
+      status           text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published'))
     );
   `);
 }

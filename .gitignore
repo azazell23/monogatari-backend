@@ -5,7 +5,7 @@ node_modules/
 dist/
 *.tsbuildinfo
 
-# ===== Environment (berisi password database) =====
+# ===== Environment (berisi password database & API key) =====
 .env
 .env.*
 !.env.example
@@ -28,3 +28,12 @@ coverage/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# ===== Data kamus =====
+# File JMdict besar & diganti tiap bulan: unduh sendiri, jangan di-commit.
+# Yang DI-COMMIT: data/wordlist.txt, data/talpco/, data/generated/
+data/jmdict-*.json
+data/*.zip
+data/kanjidic2-*.json
+data/kanjivg/
+data/jkindrix/*.json

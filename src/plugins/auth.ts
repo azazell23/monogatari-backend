@@ -23,6 +23,18 @@ export default fp(
       if (rows.length === 0)
         throw app.httpErrors.paymentRequired("Fitur ini khusus premium");
     });
+
+    // Cek apakah user adalah admin
+    app.decorate("requireAdmin", async (req: FastifyRequest) => {
+      const { rows } = await app.pg.query<{ role: string }>(
+        "SELECT role FROM users WHERE id = $1",
+        [req.user.sub],
+      );
+
+      if (rows[0]?.role !== "admin") {
+        throw app.httpErrors.unauthorized("Akses khusus admin");
+      }
+    });
   },
   { name: "auth", dependencies: ["sensible", "jwt", "db"] },
 );
@@ -31,5 +43,6 @@ declare module "fastify" {
   interface FastifyInstance {
     authenticate: (req: FastifyRequest) => Promise<void>;
     requirePremium: (req: FastifyRequest) => Promise<void>;
+    requireAdmin: (req: FastifyRequest) => Promise<void>;
   }
 }

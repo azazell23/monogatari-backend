@@ -14,6 +14,8 @@ declare module "fastify" {
       DB_NAME: string;
       JWT_SECRET: string;
       JWT_EXPIRES_IN: string;
+      DEEPL_API_KEY?: string;
+      DEEPL_API_URL?: string;
     };
   }
   interface FastifyContextConfig {

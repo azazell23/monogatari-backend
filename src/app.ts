@@ -19,6 +19,9 @@ const envSchema = {
 
     JWT_SECRET: { type: "string", minLength: 32 },
     JWT_EXPIRES_IN: { type: "string", default: "30d" },
+
+    DEEPL_API_KEY: { type: "string" },
+    DEEPL_API_URL: { type: "string" }, // hanya untuk mock saat tes
   },
 };
 

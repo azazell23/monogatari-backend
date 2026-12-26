@@ -12,12 +12,12 @@ export const WordForm = Type.Object({
 export type WordForm = Static<typeof WordForm>;
 
 export const Word = Type.Object({
-  id: Type.String(),
+  id: Type.Integer(),
   text: Type.String(),
   reading: Type.Union([Type.String(), Type.Null()]),
   romaji: Type.Union([Type.String(), Type.Null()]),
   category: WordCategory,
-  meaning: Type.String(),
+  meaning: Type.Union([Type.String(), Type.Null()]),
   usageNote: Type.Union([Type.String(), Type.Null()]),
   extraNote: Type.Union([Type.String(), Type.Null()]),
   pos: Type.Union([Type.String(), Type.Null()]),
@@ -28,6 +28,6 @@ export const Word = Type.Object({
 export type Word = Static<typeof Word>;
 
 export const WordParams = Type.Object({
-  word_id: Type.String({ minLength: 1 }),
+  word_id: Type.Integer({ minimum: 1 }),
 });
 export type WordParams = Static<typeof WordParams>;

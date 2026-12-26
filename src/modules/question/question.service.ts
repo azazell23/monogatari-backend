@@ -16,7 +16,7 @@ type QuestionRow = {
   options: unknown;
   answer: unknown;
   explanation: string | null;
-  word_id: string | null;
+  word_id: number | null;
 };
 
 // Kolom milik question_sets
@@ -24,7 +24,6 @@ type SetRow = {
   id: string;
   kind: QuestionSetKind;
   title: string | null;
-  is_premium: boolean;
   time_limit_sec: number | null;
 };
 
@@ -50,7 +49,6 @@ function toQuestionSet(rows: QuestionSetRow[]): QuestionSet {
     id: first.id,
     kind: first.kind,
     title: first.title,
-    isPremium: first.is_premium,
     timeLimitSec: first.time_limit_sec,
     questions: rows.map(toQuestion),
   };
@@ -61,30 +59,25 @@ export function createQuestionService(app: FastifyInstance) {
     async getQuestionBySetId(input: QuestionSetParams): Promise<QuestionSet> {
       const { set_id } = input;
       const { rows } = await app.pg.query<QuestionSetRow>(
-        `
-                select
-                    qs.id,
-                    qs.kind,
-                    qs.title,
-                    qs.is_premium,
-                    qs.time_limit_sec,
-                    q.id as question_id,
-                    q."label",
-                    q."type",
-                    q.prompt,
-                    q."options",
-                    q.answer,
-                    q.explanation,
-                    q.word_id 
-                from
-                    question_sets qs
-                join
-                    questions q on q.set_id = qs.id
-                where 
-                    qs.id = $1
-                order by 
-                    q.order_no;
-                `,
+        `SELECT
+           qs.id,
+           qs.kind,
+           qs.title,
+           qs.time_limit_sec,
+           q.id AS question_id,
+           q.label,
+           q.type,
+           q.prompt,
+           q.options,
+           q.answer,
+           q.explanation,
+           q.word_id
+         FROM question_sets qs
+         JOIN meetings m ON m.id = qs.meeting_id
+         JOIN questions q ON q.set_id = qs.id
+         WHERE qs.id = $1
+           AND m.status = 'published'
+         ORDER BY q.order_no`,
         [set_id],
       );
       if (rows.length === 0)

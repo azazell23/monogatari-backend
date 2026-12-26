@@ -18,10 +18,8 @@ import type {
 import type { QuestionSet } from "../question/question.schema.js";
 import type { Story } from "../story/story.schema.js";
 
-type phaseId = 1 | 2 | 3;
-
 type Phase = {
-  id: phaseId;
+  id: number;
   name: string;
   subtitle: string | null;
 };
@@ -36,23 +34,50 @@ const toPhase = (row: MeetingRow): Phase => {
 
 type MeetingRow = {
   id: string;
-  phase_id: phaseId;
+  phase_id: number;
   phase_name: string;
   phase_subtitle: string | null;
   title: string;
-  subtitle: string | null;
   learn_type: MeetingLearnType | null;
   kana_group_key: string | null;
-  story_id: string | null;
   new_chars: string | null;
-  exercise_set_id: string | null;
   status: MeetingStatus;
 };
+
+const MEETING_SELECT = `
+  SELECT
+    m.id,
+    p.id AS phase_id,
+    p.level AS phase_name,
+    NULL::text AS phase_subtitle,
+    m.title,
+    m.learn_type,
+    m.kana_group_key,
+    CASE
+      WHEN m.learn_type = 'kanji' THEN (
+        SELECT string_agg(mk.kanji_char, '' ORDER BY mk.order_no)
+        FROM meeting_kanji mk
+        WHERE mk.meeting_id = m.id
+      )
+      WHEN m.learn_type = 'kana' THEN (
+        SELECT string_agg(k.char, '' ORDER BY k.order_no)
+        FROM kana k
+        WHERE k.group_key = m.kana_group_key
+      )
+      ELSE NULL
+    END AS new_chars,
+    m.status
+  FROM meetings m
+  JOIN phases p ON p.id = m.phase_id
+`;
 
 type MeetingRelatedData = {
   learningContent: MeetingLearningContent;
   story: Story | null;
-  exercise: QuestionSet | null;
+  exercises: {
+    afterLearning: QuestionSet | null;
+    afterStory: QuestionSet | null;
+  };
 };
 
 function toMeeting(row: MeetingRow, related: MeetingRelatedData): Meeting {
@@ -60,13 +85,12 @@ function toMeeting(row: MeetingRow, related: MeetingRelatedData): Meeting {
     id: row.id,
     phase: toPhase(row),
     title: row.title,
-    subtitle: row.subtitle,
     status: row.status,
     learnType: row.learn_type,
     newChars: row.new_chars,
     learningContent: related.learningContent,
     story: related.story,
-    exercise: related.exercise,
+    exercises: related.exercises,
   };
 }
 
@@ -82,7 +106,6 @@ function toSimplerMeeting(
       subtitle: row.phase_subtitle,
     },
     title: row.title,
-    subtitle: row.subtitle,
     status: row.status,
     learnType: row.learn_type,
     newChars: row.new_chars,
@@ -93,6 +116,9 @@ function toSimplerMeeting(
 type MeetingKanjiRow = {
   kanji_char: string;
 };
+
+type StoryIdRow = { id: string };
+type QuestionSetIdRow = { id: string };
 
 type MeetingDependencies = {
   kana: KanaService;
@@ -176,20 +202,45 @@ export function createMeetingService(
           ? getKanjiLearningContent(meeting)
           : Promise.resolve(null);
 
-    const [learningContent, storyData, exercise] = await Promise.all([
+    const expectedQuestionSetIds = [
+      `ex_${meeting.id}_c`,
+      `ex_${meeting.id}_as`,
+    ];
+    const [learningContent, storyRows, questionSetRows] = await Promise.all([
       learningContentPromise,
-      meeting.story_id
-        ? story.getStoryById({ id: meeting.story_id })
+      app.pg.query<StoryIdRow>(
+        `SELECT s.id
+         FROM stories s
+         JOIN meetings m ON m.id = s.meeting_id
+         WHERE s.meeting_id = $1 AND m.status = 'published'`,
+        [meeting.id],
+      ),
+      app.pg.query<QuestionSetIdRow>(
+        `SELECT qs.id
+         FROM question_sets qs
+         JOIN meetings m ON m.id = qs.meeting_id
+         WHERE qs.meeting_id = $1
+           AND qs.id = ANY($2::text[])
+           AND m.status = 'published'`,
+        [meeting.id, expectedQuestionSetIds],
+      ),
+    ]);
+    const storyId = storyRows.rows[0]?.id;
+    const questionSetIds = new Set(questionSetRows.rows.map((row) => row.id));
+    const [storyData, afterLearning, afterStory] = await Promise.all([
+      storyId ? story.getStoryById({ id: storyId }) : Promise.resolve(null),
+      questionSetIds.has(expectedQuestionSetIds[0]!)
+        ? question.getQuestionBySetId({ set_id: expectedQuestionSetIds[0]! })
         : Promise.resolve(null),
-      meeting.exercise_set_id
-        ? question.getQuestionBySetId({ set_id: meeting.exercise_set_id })
+      questionSetIds.has(expectedQuestionSetIds[1]!)
+        ? question.getQuestionBySetId({ set_id: expectedQuestionSetIds[1]! })
         : Promise.resolve(null),
     ]);
 
     return {
       learningContent,
       story: storyData,
-      exercise,
+      exercises: { afterLearning, afterStory },
     };
   }
 
@@ -200,25 +251,10 @@ export function createMeetingService(
     ): Promise<MeetingWithProgress> {
       const { rows } = await app.pg.query<MeetingRow>(
         `
-        SELECT
-          m.id,
-          p.id AS phase_id,
-          p.name AS phase_name,
-          p.subtitle AS phase_subtitle,
-          m.title,
-          m.subtitle,
-          m.learn_type,
-          m.kana_group_key,
-          m.story_id,
-          m.new_chars,
-          m.exercise_set_id,
-          m.status
-        FROM
-          meetings m
-        JOIN
-          phases p ON p.id = m.phase_id
+        ${MEETING_SELECT}
         WHERE
-          m.id = $1;
+          m.id = $1
+          AND m.status = 'published';
         `,
         [input.id],
       );
@@ -260,6 +296,14 @@ export function createMeetingService(
       );
     },
     async createProgress(input: CreateProgressBody): Promise<MeetingProgress> {
+      const { rows: meetings } = await app.pg.query<{ id: string }>(
+        `SELECT id FROM meetings WHERE id = $1 AND status = 'published'`,
+        [input.meetingId],
+      );
+      if (meetings.length === 0) {
+        throw app.httpErrors.notFound(`Meeting "${input.meetingId}" not found`);
+      }
+
       // checks if user still has other meeting on progress
       let { rows } = await app.pg.query<MeetingProgressRow>(
         `
@@ -307,7 +351,14 @@ export function createMeetingService(
         SET learn_done_at = CASE WHEN $1 THEN NOW() ELSE learn_done_at END,
             story_done_at = CASE WHEN $2 THEN NOW() ELSE story_done_at END,
             exercise_done_at = CASE WHEN $3 THEN NOW() ELSE exercise_done_at END
-        WHERE user_id = $4 AND meeting_id = $5
+        WHERE user_id = $4
+          AND meeting_id = $5
+          AND EXISTS (
+            SELECT 1
+            FROM meetings m
+            WHERE m.id = user_meeting_progress.meeting_id
+              AND m.status = 'published'
+          )
         RETURNING user_id, meeting_id, started_on, learn_done_at, story_done_at, exercise_done_at;
         `,
         [
@@ -329,89 +380,80 @@ export function createMeetingService(
     },
 
     async getNextMeeting(userId: string): Promise<SimplerMeeting> {
-      const { rows: meetingProgressRows } =
-        await app.pg.query<MeetingProgressRow>(
-          `
-          select
-            *
-          from
-            user_meeting_progress ump 
-          where
-            ump.user_id = $1 and 
-            (ump.learn_done_at is null or 
-            ump.story_done_at is null or
-            ump.exercise_done_at is null);
-        `,
-          [userId],
-        );
-      if (meetingProgressRows.length <= 0 || !meetingProgressRows[0]) {
-        throw app.httpErrors.notFound(
-          `No upcoming meeting found for user "${userId}"`,
-        );
-      }
-
-      const meetingId = meetingProgressRows[0]!.meeting_id;
       const { rows: meetingRows } = await app.pg.query<MeetingRow>(
         `
-        SELECT
-          m.id,
-          p.id AS phase_id,
-          p.name AS phase_name,
-          p.subtitle AS phase_subtitle,
-          m.title,
-          m.subtitle,
-          m.learn_type,
-          m.kana_group_key,
-          m.story_id,
-          m.new_chars,
-          m.exercise_set_id,
-          m.status
-        FROM
-          meetings m
-        JOIN
-          phases p ON p.id = m.phase_id
+        WITH incomplete AS (
+          SELECT m.id, m.order_no
+          FROM user_meeting_progress ump
+          JOIN meetings m ON m.id = ump.meeting_id
+          WHERE ump.user_id = $1
+            AND m.status = 'published'
+            AND (
+              ump.learn_done_at IS NULL
+              OR ump.story_done_at IS NULL
+              OR ump.exercise_done_at IS NULL
+            )
+          ORDER BY m.order_no
+          LIMIT 1
+        ),
+        last_completed AS (
+          SELECT MAX(m.order_no) AS order_no
+          FROM user_meeting_progress ump
+          JOIN meetings m ON m.id = ump.meeting_id
+          WHERE ump.user_id = $1
+            AND m.status = 'published'
+            AND ump.learn_done_at IS NOT NULL
+            AND ump.story_done_at IS NOT NULL
+            AND ump.exercise_done_at IS NOT NULL
+        )
+        ${MEETING_SELECT}
         WHERE
           m.status = 'published'
-          AND m.id = $1;
+          AND (
+            m.id = (SELECT id FROM incomplete)
+            OR (
+              NOT EXISTS (SELECT 1 FROM incomplete)
+              AND m.order_no > COALESCE(
+                (SELECT order_no FROM last_completed),
+                0
+              )
+            )
+          )
+        ORDER BY
+          CASE WHEN m.id = (SELECT id FROM incomplete) THEN 0 ELSE 1 END,
+          m.order_no
+        LIMIT 1;
         `,
-        [meetingId],
+        [userId],
       );
       const meeting_ = meetingRows[0];
       if (!meeting_) {
         throw app.httpErrors.notFound(
-          `There seems to be an error: Meeting "${meetingId}" not found for user "${userId}"`,
+          `No upcoming meeting found for user "${userId}"`,
         );
       }
-      if (meeting_.story_id === null) {
+      const { rows: storyRows } = await app.pg.query<StoryIdRow>(
+        `SELECT s.id
+         FROM stories s
+         JOIN meetings m ON m.id = s.meeting_id
+         WHERE s.meeting_id = $1 AND m.status = 'published'`,
+        [meeting_.id],
+      );
+      const storyId = storyRows[0]?.id;
+      if (storyId === undefined) {
         throw app.httpErrors.internalServerError(
-          `Published meeting "${meetingId}" has no story`,
+          `Published meeting "${meeting_.id}" has no story`,
         );
       }
       const simplerStory = await story.getSimplerStoryById({
-        id: meeting_.story_id,
+        id: storyId,
       });
       return toSimplerMeeting(meeting_, simplerStory);
     },
-    async getMeetingByPhaseId(id: phaseId): Promise<SimplerMeeting[]> {
+    async getMeetingByPhaseId(id: number): Promise<SimplerMeeting[]> {
       const { rows: meetingRows } = await app.pg.query<MeetingRow>(
         `
-        SELECT
-          m.id,
-          p.id AS phase_id,
-          p.name AS phase_name,
-          p.subtitle AS phase_subtitle,
-          m.title,
-          m.subtitle,
-          m.learn_type,
-          m.kana_group_key,
-          m.story_id,
-          m.new_chars,
-          m.exercise_set_id,
-          m.status
-        FROM
-          meetings m
-        JOIN
-          phases p ON p.id = m.phase_id
+        ${MEETING_SELECT}
         WHERE
           m.status = 'published'
           AND m.phase_id = $1;

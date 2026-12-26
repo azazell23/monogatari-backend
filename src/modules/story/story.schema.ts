@@ -1,12 +1,6 @@
 import Type, { type Static } from "typebox";
 import { Word } from "../word/word.schema.js";
 
-export const StoryTag = Type.Union([
-  Type.Literal("harian"),
-  Type.Literal("kerja"),
-]);
-export type StoryTag = Static<typeof StoryTag>;
-
 export const LineToken = Type.Object({
   id: Type.Integer(),
   surface: Type.String(),
@@ -35,10 +29,8 @@ export type Scene = Static<typeof Scene>;
 export const Story = Type.Object({
   id: Type.String(),
   title: Type.String(),
-  tag: Type.Union([StoryTag, Type.Null()]),
   series: Type.Union([Type.String(), Type.Null()]),
   partNo: Type.Union([Type.Integer(), Type.Null()]),
-  tip: Type.Union([Type.String(), Type.Null()]),
   image: Type.Union([Type.String(), Type.Null()]),
   scenes: Type.Array(Scene),
 });

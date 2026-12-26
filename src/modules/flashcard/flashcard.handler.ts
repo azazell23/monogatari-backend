@@ -1,5 +1,8 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import type { NewFlashcard } from "./flashcard.schema.js";
+import type {
+  FlashcardParams,
+  NewFlashcard,
+} from "./flashcard.schema.js";
 import type { FlashcardService } from "./flashcard.service.js";
 
 export function createFlashcardHandler(service: FlashcardService) {
@@ -14,6 +17,14 @@ export function createFlashcardHandler(service: FlashcardService) {
 
     async getDue(req: FastifyRequest) {
       return service.getDue(req.user.sub);
+    },
+
+    async delete(
+      req: FastifyRequest<{ Params: FlashcardParams }>,
+      reply: FastifyReply,
+    ) {
+      await service.delete(req.user.sub, req.params.id);
+      return reply.code(204).send();
     },
   };
 }

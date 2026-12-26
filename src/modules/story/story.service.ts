@@ -6,7 +6,6 @@ import type {
   Story,
   StoryLine,
   StoryParams,
-  StoryTag,
 } from "./story.schema.js";
 import type { Word } from "../word/word.schema.js";
 import type { WordService } from "../word/word.service.js";
@@ -14,10 +13,8 @@ import type { WordService } from "../word/word.service.js";
 type StoryRow = {
   id: string;
   title: string;
-  tag: StoryTag | null;
   series: string | null;
   part_no: number | null;
-  tip: string | null;
   image: string | null;
 };
 
@@ -40,7 +37,7 @@ type LineTokenRow = {
   surface: string;
   furigana: string | null;
   romaji: string | null;
-  word_id: string | null;
+  word_id: number | null;
 };
 
 function toLineToken(row: LineTokenRow, word: Word | null): LineToken {
@@ -75,10 +72,8 @@ function toSimplerStory(row: StoryRow): SimplerStory {
   return {
     id: row.id,
     title: row.title,
-    tag: row.tag,
     series: row.series,
     partNo: row.part_no,
-    tip: row.tip,
     image: row.image,
   };
 }
@@ -89,17 +84,15 @@ export function createStoryService(app: FastifyInstance, words: WordService) {
       const { rows: storyRows } = await app.pg.query<StoryRow>(
         `
         SELECT
-          id,
-          title,
-          tag,
-          series,
-          part_no,
-          tip,
-          image
-        FROM
-          stories
-        WHERE
-          id = $1;
+          s.id,
+          s.title,
+          s.series,
+          s.part_no,
+          s.image
+        FROM stories s
+        JOIN meetings m ON m.id = s.meeting_id
+        WHERE s.id = $1
+          AND m.status = 'published';
         `,
         [input.id],
       );
@@ -177,7 +170,7 @@ export function createStoryService(app: FastifyInstance, words: WordService) {
         ...new Set(
           lineTokens
             .map((token) => token.word_id)
-            .filter((wordId): wordId is string => wordId !== null),
+            .filter((wordId): wordId is number => wordId !== null),
         ),
       ];
       const wordsById = await words.getByIds(wordIds);
@@ -220,10 +213,8 @@ export function createStoryService(app: FastifyInstance, words: WordService) {
       return {
         id: story.id,
         title: story.title,
-        tag: story.tag,
         series: story.series,
         partNo: story.part_no,
-        tip: story.tip,
         image: story.image,
         scenes: scenes.map((scene) =>
           toScene(scene, linesBySceneId.get(scene.id) ?? []),
@@ -235,17 +226,15 @@ export function createStoryService(app: FastifyInstance, words: WordService) {
       const { rows: storyRows } = await app.pg.query<StoryRow>(
         ` 
         SELECT
-          id, 
-          title,
-          tag,
-          series,
-          part_no,
-          tip,
-          image
-        FROM
-          stories
-        WHERE
-          id = $1;
+          s.id,
+          s.title,
+          s.series,
+          s.part_no,
+          s.image
+        FROM stories s
+        JOIN meetings m ON m.id = s.meeting_id
+        WHERE s.id = $1
+          AND m.status = 'published';
         `,
         [input.id],
       );

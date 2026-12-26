@@ -2,12 +2,12 @@ import type { FastifyInstance } from "fastify";
 import type { Word, WordCategory, WordParams } from "./word.schema.js";
 
 type WordRow = {
-  id: string;
+  id: number;
   text: string;
   reading: string | null;
   romaji: string | null;
   category: WordCategory;
-  meaning: string;
+  meaning: string | null;
   usage_note: string | null;
   extra_note: string | null;
   pos: string | null;
@@ -16,7 +16,7 @@ type WordRow = {
 };
 
 type WordFormRow = {
-  word_id: string;
+  word_id: number;
   form: string;
   form_type: string;
   romaji: string | null;
@@ -24,29 +24,39 @@ type WordFormRow = {
 };
 
 export function createWordService(app: FastifyInstance) {
-  async function getByIds(wordIds: string[]): Promise<Map<string, Word>> {
+  async function getByIds(wordIds: number[]): Promise<Map<number, Word>> {
     const uniqueIds = [...new Set(wordIds)];
-    const wordsById = new Map<string, Word>();
+    const wordsById = new Map<number, Word>();
     if (uniqueIds.length === 0) return wordsById;
 
     const { rows: wordRows } = await app.pg.query<WordRow>(
       `
       SELECT
-        id,
+        words.id,
         "text",
-        reading,
+        furigana AS reading,
         romaji,
         category,
         meaning,
         usage_note,
         extra_note,
         pos,
-        level,
+        (
+          SELECT p.level
+          FROM line_tokens lt
+          JOIN story_lines sl ON sl.id = lt.line_id
+          JOIN scenes sc ON sc.id = sl.scene_id
+          JOIN stories s ON s.id = sc.story_id
+          JOIN meetings m ON m.id = s.meeting_id
+          JOIN phases p ON p.id = m.phase_id
+          WHERE lt.word_id = words.id
+            AND m.status = 'published'
+          ORDER BY m.order_no
+          LIMIT 1
+        ) AS level,
         jmdict_id
-      FROM
-        words
-      WHERE
-        id = ANY($1);
+      FROM words
+      WHERE words.id = ANY($1::int[]);
       `,
       [uniqueIds],
     );
@@ -81,7 +91,7 @@ export function createWordService(app: FastifyInstance) {
       FROM
         word_forms
       WHERE
-        word_id = ANY($1)
+        word_id = ANY($1::int[])
       ORDER BY
         word_id,
         order_no NULLS LAST,

@@ -29,7 +29,6 @@ type MeetingRow = {
   order_no: number;
   phase_id: number;
   title: string;
-  subtitle: string | null;
   learn_type: "kana" | "kanji" | null;
   kana_group_key: string | null;
   status: "draft" | "published";
@@ -40,14 +39,16 @@ const toInfo = (r: MeetingRow): AdminMeetingInfo => ({
   orderNo: r.order_no,
   phaseId: r.phase_id,
   title: r.title,
-  subtitle: r.subtitle,
   learnType: r.learn_type,
   kanaGroupKey: r.kana_group_key,
   status: r.status,
 });
 
+// Judul meeting kanji = kanji-kanjinya, misalnya "食・働".
+const TITLE_SEPARATOR = "・";
+
 const MEETING_COLUMNS =
-  "id, order_no, phase_id, title, subtitle, learn_type, kana_group_key, status";
+  "id, order_no, phase_id, title, learn_type, kana_group_key, status";
 
 type Deps = {
   story: StoryAdminService;
@@ -298,9 +299,9 @@ export function createMeetingAdminService(app: FastifyInstance, deps: Deps) {
       try {
         ({ storyResult, setId } = await app.pg.transact(async (client) => {
           await client.query(
-            `INSERT INTO meetings (id, order_no, phase_id, title, subtitle, learn_type, status)
-             VALUES ($1, $2, $3, $4, $5, 'kanji', 'draft')`,
-            [body.id, orderNo, body.phaseId, body.title, body.subtitle ?? null],
+            `INSERT INTO meetings (id, order_no, phase_id, title, learn_type, status)
+             VALUES ($1, $2, $3, $4, 'kanji', 'draft')`,
+            [body.id, orderNo, body.phaseId, chars.join(TITLE_SEPARATOR)],
           );
           // Story butuh meeting (FK), kata baru masuk di sini.
           const storyResult = await deps.story.insert(
@@ -423,17 +424,9 @@ export function createMeetingAdminService(app: FastifyInstance, deps: Deps) {
         await app.pg.query(
           `UPDATE meetings SET
              order_no = COALESCE($2, order_no),
-             phase_id = COALESCE($3, phase_id),
-             title    = COALESCE($4, title),
-             subtitle = COALESCE($5, subtitle)
+             phase_id = COALESCE($3, phase_id)
            WHERE id = $1`,
-          [
-            id,
-            body.orderNo ?? null,
-            body.phaseId ?? null,
-            body.title ?? null,
-            body.subtitle ?? null,
-          ],
+          [id, body.orderNo ?? null, body.phaseId ?? null],
         );
       } catch (err) {
         if ((err as { code?: string }).code === "23505") {

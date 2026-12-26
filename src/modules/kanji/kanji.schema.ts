@@ -8,18 +8,16 @@ export type KanjiPart = Static<typeof KanjiPart>;
 
 export const KanjiExample = Type.Object({
   word: Type.String(),
-  reading: Type.String(),
+  reading: Type.Union([Type.String(), Type.Null()]),
   romaji: Type.String(),
-  meaning: Type.String(),
+  meaning: Type.Union([Type.String(), Type.Null()]),
 });
 export type KanjiExample = Static<typeof KanjiExample>;
 
 export const Kanji = Type.Object({
   char: Type.String(),
-  meaning: Type.String(),
+  meaning: Type.Union([Type.String(), Type.Null()]),
   story: Type.Union([Type.String(), Type.Null()]),
-  exampleSentence: Type.Union([Type.Unknown(), Type.Null()]),
-  exampleTranslation: Type.Union([Type.String(), Type.Null()]),
   level: Type.Union([Type.String(), Type.Null()]),
   parts: Type.Array(KanjiPart),
   examples: Type.Array(KanjiExample),

@@ -24,7 +24,7 @@ export const Question = Type.Object({
   options: Type.Unknown(), // jsonb
   answer: Type.Unknown(), // jsonb
   explanation: Type.Union([Type.String(), Type.Null()]),
-  wordId: Type.Union([Type.String(), Type.Null()]),
+  wordId: Type.Union([Type.Integer(), Type.Null()]),
 });
 export type Question = Static<typeof Question>;
 
@@ -33,7 +33,6 @@ export const QuestionSet = Type.Object({
   id: Type.String(), // ← suggested
   kind: QuestionSetKind,
   title: Type.Union([Type.String(), Type.Null()]),
-  isPremium: Type.Boolean(),
   timeLimitSec: Type.Union([Type.Integer(), Type.Null()]),
   questions: Type.Array(Question),
 });

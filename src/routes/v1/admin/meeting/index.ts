@@ -66,7 +66,8 @@ const meeting: FastifyPluginAsyncTypebox = async (app) => {
     {
       schema: {
         tags: ["Admin"],
-        summary: "Ubah urutan, phase, judul, atau subjudul meeting",
+        summary:
+          "Ubah urutan atau phase meeting (judul diisi sistem dari kanjinya)",
         params: MeetingIdParams,
         body: UpdateMeetingBody,
         response: { 200: AdminMeetingInfo },

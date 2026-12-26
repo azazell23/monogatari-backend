@@ -87,15 +87,21 @@ function displayGroup(cls: string): keyof typeof DISPLAY_ORDER | null {
 function buildForms(
   conj: Conjugation,
   prefix?: { text: string; reading: string },
+  kanaOnly = false, // kata ditulis kana saja (くださる): bentuknya juga kana, bukan 下さいます
 ): FormRow[] {
   const group = displayGroup(conj.class);
   const order = group ? DISPLAY_ORDER[group] : [];
   const rows: FormRow[] = [];
   for (const [formType, kana] of Object.entries(conj.forms)) {
     if (formType === "dictionary") continue;
-    let form = conj.display_forms[formType] ?? kana;
+    let form = kanaOnly ? kana : (conj.display_forms[formType] ?? kana);
     // 来る: tabel jkindrix menulis bentuknya dengan kana (きます) → 来ます
-    if (conj.class === "vk" && !prefix && /^[\u3040-\u309f]/.test(form))
+    if (
+      conj.class === "vk" &&
+      !prefix &&
+      !kanaOnly &&
+      /^[\u3040-\u309f]/.test(form)
+    )
       form = `来${form.slice(1)}`;
     const reading = prefix ? prefix.reading + kana : kana;
     if (prefix) form = prefix.text + form;
@@ -152,14 +158,18 @@ export function createWordResolver(app: FastifyInstance) {
       if (missing.length === 0)
         return { existing, toCreate: [], notInDict: [] };
 
-      // Cari di JMdict. Kalau satu (text, reading) cocok ke beberapa entri,
-      // ambil yang umum (common) dulu, lalu id terkecil.
+      // Cari di JMdict. Kalau satu (text, reading) cocok ke beberapa entri, utamakan
+      // entri yang tulisan/bacaan UTAMA-nya sama (この → 此の "ini", bukan 九 yang
+      // kebetulan punya bacaan langka この), lalu yang umum (common), lalu id terkecil.
       const { rows: dictRows } = await app.pg.query<DictRow>(
         `SELECT DISTINCT ON (k.text, k.reading) k.text, k.reading, e.id, e.sense, e.conjugation
          FROM unnest($1::text[], $2::text[]) AS k(text, reading)
          JOIN jmdict_entries e
            ON e.kana @> ARRAY[k.reading] AND (e.kanji @> ARRAY[k.text] OR e.kana @> ARRAY[k.text])
-         ORDER BY k.text, k.reading, e.common DESC, e.id`,
+         ORDER BY k.text, k.reading,
+           (e.kanji[1] = k.text OR e.kana[1] = k.text) DESC,
+           e.kana[1] = k.reading DESC,
+           e.common DESC, e.id`,
         [missing.map((r) => r.text), missing.map((r) => r.reading)],
       );
       const dict = new Map(
@@ -190,7 +200,11 @@ export function createWordResolver(app: FastifyInstance) {
         }
         const pos = posOf(d);
         const forms = d.conjugation
-          ? buildForms(d.conjugation)
+          ? buildForms(
+              d.conjugation,
+              undefined,
+              !/[\u4e00-\u9fff々]/.test(r.text),
+            )
           : suru && pos.includes("vs")
             ? buildForms(suru, { text: r.text, reading: r.reading })
             : [];

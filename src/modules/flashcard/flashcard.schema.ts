@@ -4,16 +4,9 @@ export const FlashcardKind = Type.Union([
   Type.Literal("word"),
   Type.Literal("kana"),
   Type.Literal("kanji"),
-  Type.Literal("custom"),
+  Type.Literal("question"),
 ]);
 export type FlashcardKind = Static<typeof FlashcardKind>;
-
-export const FlashcardSource = Type.Union([
-  Type.Literal("meeting"),
-  Type.Literal("sim_wrong"),
-  Type.Literal("custom"),
-]);
-export type FlashcardSource = Static<typeof FlashcardSource>;
 
 export const FlashcardState = Type.Union([
   Type.Literal(0),
@@ -23,7 +16,6 @@ export const FlashcardState = Type.Union([
 ]);
 export type FlashcardState = Static<typeof FlashcardState>;
 
-const NullableText = Type.Union([Type.String(), Type.Null()]);
 const NullableDateTime = Type.Union([
   Type.String({ format: "date-time" }),
   Type.Null(),
@@ -31,9 +23,6 @@ const NullableDateTime = Type.Union([
 
 const FlashcardFields = {
   id: Type.String(),
-  cardKey: Type.String({ minLength: 1 }),
-  source: Type.Union([FlashcardSource, Type.Null()]),
-  sourceMeetingId: NullableText,
   addedAt: Type.String({ format: "date-time" }),
   due: Type.String({ format: "date-time" }),
   stability: Type.Number({ minimum: 0 }),
@@ -46,103 +35,56 @@ const FlashcardFields = {
   state: FlashcardState,
   lastReview: NullableDateTime,
   updatedAt: Type.String({ format: "date-time" }),
-  deletedAt: NullableDateTime,
 };
-
-const NewFlashcardSource = {
-  source: FlashcardSource,
-  sourceMeetingId: NullableText,
-};
-
-const NewWordFlashcard = Type.Object(
-  {
-    ...NewFlashcardSource,
-    kind: Type.Literal("word"),
-    wordId: Type.String({ minLength: 1 }),
-  },
-  { additionalProperties: false },
-);
-
-const NewKanaFlashcard = Type.Object(
-  {
-    ...NewFlashcardSource,
-    kind: Type.Literal("kana"),
-    kanaChar: Type.String({ minLength: 1 }),
-  },
-  { additionalProperties: false },
-);
-
-const NewKanjiFlashcard = Type.Object(
-  {
-    ...NewFlashcardSource,
-    kind: Type.Literal("kanji"),
-    kanjiChar: Type.String({ minLength: 1 }),
-  },
-  { additionalProperties: false },
-);
-
-const NewCustomFlashcard = Type.Object(
-  {
-    ...NewFlashcardSource,
-    kind: Type.Literal("custom"),
-    front: Type.String(),
-    back: Type.String(),
-  },
-  { additionalProperties: false },
-);
-
-const WordFlashcard = Type.Object({
-  ...FlashcardFields,
-  kind: Type.Literal("word"),
-  wordId: Type.String({ minLength: 1 }),
-  kanaChar: Type.Null(),
-  kanjiChar: Type.Null(),
-  front: NullableText,
-  back: NullableText,
-});
-
-const KanaFlashcard = Type.Object({
-  ...FlashcardFields,
-  kind: Type.Literal("kana"),
-  wordId: Type.Null(),
-  kanaChar: Type.String({ minLength: 1 }),
-  kanjiChar: Type.Null(),
-  front: NullableText,
-  back: NullableText,
-});
-
-const KanjiFlashcard = Type.Object({
-  ...FlashcardFields,
-  kind: Type.Literal("kanji"),
-  wordId: Type.Null(),
-  kanaChar: Type.Null(),
-  kanjiChar: Type.String({ minLength: 1 }),
-  front: NullableText,
-  back: NullableText,
-});
-
-const CustomFlashcard = Type.Object({
-  ...FlashcardFields,
-  kind: Type.Literal("custom"),
-  wordId: Type.Null(),
-  kanaChar: Type.Null(),
-  kanjiChar: Type.Null(),
-  front: Type.String(),
-  back: Type.String(),
-});
 
 export const Flashcard = Type.Union([
-  WordFlashcard,
-  KanaFlashcard,
-  KanjiFlashcard,
-  CustomFlashcard,
+  Type.Object({
+    ...FlashcardFields,
+    kind: Type.Literal("word"),
+    wordId: Type.Integer(),
+    kanaChar: Type.Null(),
+    kanjiChar: Type.Null(),
+    questionId: Type.Null(),
+  }),
+  Type.Object({
+    ...FlashcardFields,
+    kind: Type.Literal("kana"),
+    wordId: Type.Null(),
+    kanaChar: Type.String(),
+    kanjiChar: Type.Null(),
+    questionId: Type.Null(),
+  }),
+  Type.Object({
+    ...FlashcardFields,
+    kind: Type.Literal("kanji"),
+    wordId: Type.Null(),
+    kanaChar: Type.Null(),
+    kanjiChar: Type.String(),
+    questionId: Type.Null(),
+  }),
+  Type.Object({
+    ...FlashcardFields,
+    kind: Type.Literal("question"),
+    wordId: Type.Null(),
+    kanaChar: Type.Null(),
+    kanjiChar: Type.Null(),
+    questionId: Type.Integer(),
+  }),
 ]);
 export type Flashcard = Static<typeof Flashcard>;
 
-export const NewFlashcard = Type.Union([
-  NewWordFlashcard,
-  NewKanaFlashcard,
-  NewKanjiFlashcard,
-  NewCustomFlashcard,
-]);
+export const NewFlashcard = Type.Object(
+  {
+    wordId: Type.Optional(Type.Integer({ minimum: 1 })),
+    kanaChar: Type.Optional(Type.String({ minLength: 1 })),
+    kanjiChar: Type.Optional(Type.String({ minLength: 1 })),
+    questionId: Type.Optional(Type.Integer({ minimum: 1 })),
+  },
+  { additionalProperties: false },
+);
 export type NewFlashcard = Static<typeof NewFlashcard>;
+
+export const FlashcardParams = Type.Object({
+  id: Type.String({ pattern: "^[1-9][0-9]*$" }),
+});
+export type FlashcardParams = Static<typeof FlashcardParams>;

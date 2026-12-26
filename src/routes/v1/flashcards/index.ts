@@ -6,6 +6,7 @@ import { createFlashcardHandler } from "../../../modules/flashcard/flashcard.han
 import { createFlashcardService } from "../../../modules/flashcard/flashcard.service.js";
 import {
   Flashcard,
+  FlashcardParams,
   NewFlashcard,
 } from "../../../modules/flashcard/flashcard.schema.js";
 
@@ -35,6 +36,19 @@ const flashcards: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     handler.getDue,
+  );
+
+  app.delete(
+    "/:id",
+    {
+      schema: {
+        tags: ["Flashcards"],
+        summary: "Delete a flashcard",
+        params: FlashcardParams,
+        response: { 204: Type.Null() },
+      },
+    },
+    handler.delete,
   );
 };
 

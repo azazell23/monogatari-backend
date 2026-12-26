@@ -12,7 +12,6 @@ export type MeetingLearnType = Static<typeof MeetingLearnType>;
 
 export const MeetingStatus = Type.Union([
   Type.Literal("draft"),
-  Type.Literal("coming"),
   Type.Literal("published"),
 ]);
 export type MeetingStatus = Static<typeof MeetingStatus>;
@@ -50,13 +49,15 @@ export const Meeting = Type.Object({
   id: Type.String(),
   phase: MeetingPhase,
   title: Type.String(),
-  subtitle: Type.Union([Type.String(), Type.Null()]),
   status: MeetingStatus,
   learnType: Type.Union([MeetingLearnType, Type.Null()]),
   newChars: Type.Union([Type.String(), Type.Null()]),
   learningContent: MeetingLearningContent,
   story: Type.Union([Story, Type.Null()]),
-  exercise: Type.Union([QuestionSet, Type.Null()]),
+  exercises: Type.Object({
+    afterLearning: Type.Union([QuestionSet, Type.Null()]),
+    afterStory: Type.Union([QuestionSet, Type.Null()]),
+  }),
 });
 export type Meeting = Static<typeof Meeting>;
 
@@ -78,9 +79,9 @@ export const MeetingWithProgress = Type.Object({
 export type MeetingWithProgress = Static<typeof MeetingWithProgress>;
 
 export const SimplerMeeting = Type.Intersect([
-  Type.Omit(Meeting, ["learningContent", "exercise", "story"]),
+  Type.Omit(Meeting, ["learningContent", "exercises", "story"]),
   Type.Object({
-    story: SimplerStory,
+    story: Type.Union([SimplerStory, Type.Null()]),
   }),
 ]);
 export type SimplerMeeting = Static<typeof SimplerMeeting>;

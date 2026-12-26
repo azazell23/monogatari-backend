@@ -3,10 +3,8 @@ import type { Kanji, KanjiExample, KanjiPart } from "./kanji.schema.js";
 
 type KanjiRow = {
   char: string;
-  meaning: string;
+  meaning: string | null;
   story: string | null;
-  example_sentence: unknown;
-  example_translation: string | null;
   level: string | null;
 };
 
@@ -19,9 +17,9 @@ type KanjiPartRow = {
 type KanjiExampleRow = {
   kanji_char: string;
   word: string;
-  reading: string;
+  reading: string | null;
   romaji: string;
-  meaning: string;
+  meaning: string | null;
 };
 
 function toKanjiPart(row: KanjiPartRow): KanjiPart {
@@ -48,16 +46,28 @@ export function createKanjiService(app: FastifyInstance) {
     const { rows: kanjiRows } = await app.pg.query<KanjiRow>(
       `
       SELECT
-        char,
-        meaning,
-        story,
-        example_sentence,
-        example_translation,
-        level
-      FROM
-        kanji
-      WHERE
-        char = ANY($1);
+        k.char,
+        k.meaning,
+        k.story,
+        (
+          SELECT p.level
+          FROM meeting_kanji mk
+          JOIN meetings m ON m.id = mk.meeting_id
+          JOIN phases p ON p.id = m.phase_id
+          WHERE mk.kanji_char = k.char
+            AND m.status = 'published'
+          ORDER BY m.order_no
+          LIMIT 1
+        ) AS level
+      FROM kanji k
+      WHERE k.char = ANY($1)
+        AND EXISTS (
+          SELECT 1
+          FROM meeting_kanji mk
+          JOIN meetings m ON m.id = mk.meeting_id
+          WHERE mk.kanji_char = k.char
+            AND m.status = 'published'
+        );
       `,
       [uniqueChars],
     );
@@ -67,8 +77,6 @@ export function createKanjiService(app: FastifyInstance) {
         char: row.char,
         meaning: row.meaning,
         story: row.story,
-        exampleSentence: row.example_sentence,
-        exampleTranslation: row.example_translation,
         level: row.level,
         parts: [],
         examples: [],
@@ -100,18 +108,15 @@ export function createKanjiService(app: FastifyInstance) {
       app.pg.query<KanjiExampleRow>(
         `
         SELECT
-          kanji_char,
-          word,
-          reading,
-          romaji,
-          meaning
-        FROM
-          kanji_examples
-        WHERE
-          kanji_char = ANY($1)
-        ORDER BY
-          kanji_char,
-          order_no;
+          kw.char AS kanji_char,
+          w.text AS word,
+          w.furigana AS reading,
+          w.romaji,
+          w.meaning
+        FROM kanji_words kw
+        JOIN words w ON w.id = kw.word_id
+        WHERE kw.char = ANY($1)
+        ORDER BY kw.char, w.id;
         `,
         [uniqueChars],
       ),

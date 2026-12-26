@@ -23,8 +23,7 @@ export const AdminMeetingInfo = Type.Object({
   id: Type.String(),
   orderNo: Type.Integer(),
   phaseId: Type.Integer(),
-  title: Type.String(),
-  subtitle: Type.Union([Type.String(), Type.Null()]),
+  title: Type.String(), // diisi sistem: kanji meeting itu, misalnya "食・働"
   learnType: Type.Union([LearnType, Type.Null()]),
   kanaGroupKey: Type.Union([Type.String(), Type.Null()]),
   status: MeetingStatus,
@@ -65,9 +64,7 @@ export const CreateMeetingBody = Type.Object(
     id: Type.String({ pattern: "^[a-z0-9_-]+$", maxLength: 30 }), // m1, m2, ...
     orderNo: Type.Optional(Type.Integer({ minimum: 1 })), // kosong = urutan terakhir + 1
     phaseId: Type.Integer({ minimum: 1 }),
-    title: Type.String({ minLength: 1 }),
-    subtitle: Type.Optional(Type.Union([Type.String(), Type.Null()])),
-    // Kanji yang diajarkan, diketik langsung ("食働"), 1–3 kanji.
+    // Kanji yang diajarkan, diketik langsung ("食働"), 1–3 kanji. Juga jadi judul meeting.
     kanji: Type.String({ minLength: 1, maxLength: 50 }),
     story: CreateStory,
   },
@@ -119,8 +116,6 @@ export const UpdateMeetingBody = Type.Object(
   {
     orderNo: Type.Optional(Type.Integer({ minimum: 1 })),
     phaseId: Type.Optional(Type.Integer({ minimum: 1 })),
-    title: Type.Optional(Type.String({ minLength: 1 })),
-    subtitle: Type.Optional(Type.String()),
   },
   { additionalProperties: false },
 );

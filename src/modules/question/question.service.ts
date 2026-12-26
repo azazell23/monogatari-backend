@@ -16,7 +16,9 @@ type QuestionRow = {
   options: unknown;
   answer: unknown;
   explanation: string | null;
-  word_id: number | null;
+  hint: string | null;
+  kana_char: string | null;
+  kanji_char: string | null;
 };
 
 // Kolom milik question_sets
@@ -39,7 +41,9 @@ function toQuestion(row: QuestionRow): Question {
     options: row.options,
     answer: row.answer,
     explanation: row.explanation,
-    wordId: row.word_id,
+    hint: row.hint,
+    kanaChar: row.kana_char,
+    kanjiChar: row.kanji_char,
   };
 }
 
@@ -71,7 +75,9 @@ export function createQuestionService(app: FastifyInstance) {
            q.options,
            q.answer,
            q.explanation,
-           q.word_id
+           q.hint,
+           q.kana_char,
+           q.kanji_char
          FROM question_sets qs
          JOIN meetings m ON m.id = qs.meeting_id
          JOIN questions q ON q.set_id = qs.id

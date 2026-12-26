@@ -62,9 +62,6 @@ export async function up(client: Client) {
   `);
 }
 
-export async function down(client: Client) {
-  await client.query(`
-    DELETE FROM kana WHERE group_key LIKE 'hira\\_%' OR group_key LIKE 'kata\\_%';
-    DELETE FROM kana_groups WHERE key LIKE 'hira\\_%' OR key LIKE 'kata\\_%';
-  `);
+export async function down(_client: Client) {
+  // Kana is shared reference data and may be used by questions or flashcards.
 }

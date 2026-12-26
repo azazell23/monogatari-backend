@@ -10,6 +10,14 @@ export default fp(
       } catch {
         throw app.httpErrors.unauthorized("Silakan login dulu");
       }
+
+      const { rows } = await app.pg.query(
+        "SELECT 1 FROM users WHERE id = $1",
+        [req.user.sub],
+      );
+      if (rows.length === 0) {
+        throw app.httpErrors.unauthorized("Akun tidak ditemukan");
+      }
     });
 
     // Cek langganan premium aktif di database.

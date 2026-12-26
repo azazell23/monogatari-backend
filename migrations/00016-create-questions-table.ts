@@ -14,7 +14,11 @@ export async function up(client: Client) {
       answer       jsonb NOT NULL,
       explanation  text,
       hint         text,
-      word_id      integer REFERENCES words(id),
+      -- Soal karakter hasil generate (set ex_<meeting>_c) menunjuk ke huruf yang ditanya.
+      -- Soal buatan admin (ex_<meeting>_as, simulasi) dibiarkan kosong.
+      kana_char    text REFERENCES kana(char) ON DELETE CASCADE,
+      kanji_char   text REFERENCES kanji(char) ON DELETE CASCADE,
+      CHECK (num_nonnulls(kana_char, kanji_char) <= 1),
       UNIQUE (set_id, order_no)
     );
   `);

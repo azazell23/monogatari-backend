@@ -47,9 +47,9 @@ const meetings: FastifyPluginAsyncTypebox = async (app) => {
       config: { public: false },
       schema: {
         tags: ["Meetings"],
-        summary: "Create meeting progress",
+        summary: "Start a meeting and return it with the user's progress",
         params: MeetingParams,
-        response: { 200: MeetingProgress },
+        response: { 200: MeetingWithProgress },
       },
     },
     handler.createProgress,

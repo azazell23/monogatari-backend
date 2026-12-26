@@ -24,7 +24,11 @@ export const Question = Type.Object({
   options: Type.Unknown(), // jsonb
   answer: Type.Unknown(), // jsonb
   explanation: Type.Union([Type.String(), Type.Null()]),
-  wordId: Type.Union([Type.Integer(), Type.Null()]),
+  // null = frontend memakai romaji/furigana dari prompt sebagai bantuan
+  hint: Type.Union([Type.String(), Type.Null()]),
+  // Huruf yang ditanya, untuk soal karakter hasil generate (null di soal buatan admin)
+  kanaChar: Type.Union([Type.String(), Type.Null()]),
+  kanjiChar: Type.Union([Type.String(), Type.Null()]),
 });
 export type Question = Static<typeof Question>;
 

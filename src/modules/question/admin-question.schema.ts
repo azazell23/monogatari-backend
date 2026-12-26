@@ -14,8 +14,13 @@ export const AdminQuestion = Type.Object({
   prompt: Type.Unknown(),
   options: Type.Unknown(),
   answer: Type.Unknown(),
+  // Soal karakter hasil generate (ex_<meeting>_c): hint diisi sistem (arti kanji),
+  // explanation kosong. Soal setelah story (ex_<meeting>_as): keduanya diisi admin.
   explanation: Type.Union([Type.String(), Type.Null()]),
-  wordId: Type.Union([Type.Integer(), Type.Null()]),
+  hint: Type.Union([Type.String(), Type.Null()]),
+  // Huruf yang ditanya (hanya soal karakter hasil generate; tidak bisa diubah lewat PUT)
+  kanaChar: Type.Union([Type.String(), Type.Null()]),
+  kanjiChar: Type.Union([Type.String(), Type.Null()]),
 });
 export type AdminQuestion = Static<typeof AdminQuestion>;
 
@@ -52,10 +57,9 @@ export const QuestionInput = Type.Object(
     prompt: Type.Unknown(),
     options: Type.Unknown(),
     answer: Type.Unknown(),
+    // explanation & hint: tidak dikirim = isi lama dipertahankan; null = dikosongkan.
     explanation: Type.Optional(Type.Union([Type.String(), Type.Null()])),
-    wordId: Type.Optional(
-      Type.Union([Type.Integer({ minimum: 1 }), Type.Null()]),
-    ),
+    hint: Type.Optional(Type.Union([Type.String(), Type.Null()])),
   },
   { additionalProperties: false },
 );

@@ -24,10 +24,16 @@ type QuestionRow = {
   options: unknown;
   answer: unknown;
   explanation: string | null;
-  word_id: number | null;
+  hint: string | null;
+  kana_char: string | null;
+  kanji_char: string | null;
 };
 
-type NewQuestion = Omit<QuestionInput, "id">;
+// Soal baru: isi dari admin, ditambah referensi huruf untuk soal hasil generate.
+type NewQuestion = Omit<QuestionInput, "id"> & {
+  kanaChar?: string | null;
+  kanjiChar?: string | null;
+};
 
 // Kode set: ex_<meeting>_c = latihan setelah materi kanji, ex_<meeting>_as = setelah story.
 export const kanjiSetId = (meetingId: string) => `ex_${meetingId}_c`;
@@ -84,7 +90,9 @@ function toQuestion(r: QuestionRow): AdminQuestion {
     options: r.options,
     answer: r.answer,
     explanation: r.explanation,
-    wordId: r.word_id,
+    hint: r.hint,
+    kanaChar: r.kana_char,
+    kanjiChar: r.kanji_char,
   };
 }
 
@@ -95,8 +103,8 @@ async function insertQuestion(
   q: NewQuestion,
 ) {
   await client.query(
-    `INSERT INTO questions (set_id, order_no, type, label, prompt, options, answer, explanation, word_id)
-     VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8, $9)`,
+    `INSERT INTO questions (set_id, order_no, type, label, prompt, options, answer, explanation, hint, kana_char, kanji_char)
+     VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, $8, $9, $10, $11)`,
     [
       setId,
       orderNo,
@@ -106,7 +114,9 @@ async function insertQuestion(
       JSON.stringify(q.options ?? null),
       JSON.stringify(q.answer),
       q.explanation ?? null,
-      q.wordId ?? null,
+      q.hint ?? null,
+      q.kanaChar ?? null,
+      q.kanjiChar ?? null,
     ],
   );
 }
@@ -121,7 +131,7 @@ export function createQuestionAdminService(app: FastifyInstance) {
     if (!set)
       throw app.httpErrors.notFound(`Question set ${setId} tidak ditemukan`);
     const { rows } = await app.pg.query<QuestionRow>(
-      `SELECT id, order_no, type, label, prompt, options, answer, explanation, word_id
+      `SELECT id, order_no, type, label, prompt, options, answer, explanation, hint, kana_char, kanji_char
        FROM questions WHERE set_id = $1 ORDER BY order_no`,
       [setId],
     );
@@ -168,10 +178,11 @@ export function createQuestionAdminService(app: FastifyInstance) {
     const setId = kanjiSetId(meetingId);
     const { rows: kanji } = await client.query<{
       char: string;
+      meaning: string | null;
       reading_on_yomi: string | null;
       reading_kun_yomi: string | null;
     }>(
-      `SELECT k.char, k.reading_on_yomi, k.reading_kun_yomi
+      `SELECT k.char, k.meaning, k.reading_on_yomi, k.reading_kun_yomi
        FROM meeting_kanji mk JOIN kanji k ON k.char = mk.kanji_char
        WHERE mk.meeting_id = $1
        ORDER BY mk.order_no`,
@@ -191,6 +202,10 @@ export function createQuestionAdminService(app: FastifyInstance) {
         prompt: { text: k.char },
         options: [reading],
         answer: { index: 0 },
+        // hint = arti kanji (ikut diperbarui saat admin mengubah arti kanji, lihat
+        // syncKanjiHints di admin-kanji.service). explanation dibiarkan kosong.
+        hint: k.meaning,
+        kanjiChar: k.char,
       });
       return [
         ...(on ? [make("Pilih on'yomi kanji ini", on)] : []),
@@ -304,7 +319,9 @@ export function createQuestionAdminService(app: FastifyInstance) {
           if (q.id) {
             await client.query(
               `UPDATE questions SET order_no = $2, type = $3, label = $4, prompt = $5::jsonb,
-                 options = $6::jsonb, answer = $7::jsonb, explanation = $8, word_id = $9
+                 options = $6::jsonb, answer = $7::jsonb,
+                 explanation = CASE WHEN $8 THEN $9 ELSE explanation END,
+                 hint = CASE WHEN $10 THEN $11 ELSE hint END
                WHERE id = $1`,
               [
                 q.id,
@@ -314,8 +331,10 @@ export function createQuestionAdminService(app: FastifyInstance) {
                 JSON.stringify(q.prompt ?? null),
                 JSON.stringify(q.options ?? null),
                 JSON.stringify(q.answer),
+                q.explanation !== undefined, // tidak dikirim → yang lama dipertahankan
                 q.explanation ?? null,
-                q.wordId ?? null,
+                q.hint !== undefined,
+                q.hint ?? null,
               ],
             );
           } else {

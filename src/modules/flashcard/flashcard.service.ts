@@ -1,19 +1,71 @@
 import type { FastifyInstance } from "fastify";
 import type { PoolClient } from "pg";
-import { createFlashcard as createInitialSchedule } from "../../utils/fsrs.js";
+import {
+  createFlashcard as createInitialSchedule,
+  reviewFlashcard,
+  type FlashcardRating,
+} from "../../utils/fsrs.js";
+import type { QuestionType } from "../question/question.schema.js";
 import type {
   Flashcard,
-  FlashcardKind,
+  FlashcardRatingValue,
+  FlashcardReviewResult,
   FlashcardState,
-  NewFlashcard,
+  ReviewFlashcard,
 } from "./flashcard.schema.js";
 
+// ---- Aturan rating (diatur di sini) -------------------------------------------
+/** Jawaban benar di bawah ini (tanpa hint) = Easy. */
+export const EASY_MAX_MS = 5_000;
+/** Jawaban benar di atas ini = Hard. */
+export const SLOW_MIN_MS = 10_000;
+/** Di atas ini dianggap HP ditinggal: waktu diabaikan, jawaban benar = Good. */
+export const IDLE_MIN_MS = 10 * 60_000;
+
+const RATING_NAME: Record<FlashcardRatingValue, FlashcardRating> = {
+  1: "again",
+  2: "hard",
+  3: "good",
+  4: "easy",
+};
+
+/**
+ * Salah → 1 Again
+ * Benar + hint, atau benar tapi lambat (> 10 dtk) → 2 Hard
+ * Benar cepat (< 5 dtk) tanpa hint → 4 Easy
+ * Benar lainnya → 3 Good
+ */
+export function ratingFromAnswer(input: {
+  correct: boolean;
+  helpUsed: boolean;
+  durationMs: number;
+}): FlashcardRatingValue {
+  if (!input.correct) return 1;
+  if (input.helpUsed) return 2;
+  if (input.durationMs >= IDLE_MIN_MS) return 3;
+  if (input.durationMs > SLOW_MIN_MS) return 2;
+  if (input.durationMs < EASY_MAX_MS) return 4;
+  return 3;
+}
+
+/** Waktu review dari client, dijaga agar tidak di masa depan dan tidak sebelum review terakhir. */
+function clampReviewedAt(
+  sent: string | undefined,
+  floor: Date,
+  now: Date,
+): Date {
+  const t = sent ? new Date(sent) : now;
+  if (t.getTime() > now.getTime()) return now;
+  if (t.getTime() < floor.getTime()) return floor;
+  return t;
+}
+
+// Satu baris = kartu + soal yang diulang (JOIN cards → questions → question_sets).
 type FlashcardRow = {
   id: string;
-  word_id: number | null;
-  kana_char: string | null;
-  kanji_char: string | null;
-  question_id: number | null;
+  question_id: number;
+  set_id: string;
+  meeting_id: string;
   added_at: Date;
   due: Date;
   stability: number;
@@ -26,188 +78,49 @@ type FlashcardRow = {
   state: FlashcardState;
   last_review: Date | null;
   updated_at: Date;
+  q_type: QuestionType;
+  q_label: string | null;
+  q_prompt: unknown;
+  q_options: unknown;
+  q_answer: unknown;
+  q_explanation: string | null;
+  q_hint: string | null;
+  q_kana_char: string | null;
+  q_kanji_char: string | null;
 };
 
-type CardContent =
-  | {
-      kind: "word";
-      wordId: number;
-      kanaChar: null;
-      kanjiChar: null;
-      questionId: null;
-    }
-  | {
-      kind: "kana";
-      wordId: null;
-      kanaChar: string;
-      kanjiChar: null;
-      questionId: null;
-    }
-  | {
-      kind: "kanji";
-      wordId: null;
-      kanaChar: null;
-      kanjiChar: string;
-      questionId: null;
-    }
-  | {
-      kind: "question";
-      wordId: null;
-      kanaChar: null;
-      kanjiChar: null;
-      questionId: number;
-    };
-
-const RETURNING_CARD = `
-  id, word_id, kana_char, kanji_char, question_id, added_at, due,
-  stability, difficulty, elapsed_days, scheduled_days, learning_steps,
-  reps, lapses, state, last_review, updated_at
+const CARD_SELECT = `
+  SELECT
+    c.id, c.question_id, q.set_id, qs.meeting_id, c.added_at, c.due,
+    c.stability, c.difficulty, c.elapsed_days, c.scheduled_days, c.learning_steps,
+    c.reps, c.lapses, c.state, c.last_review, c.updated_at,
+    q.type AS q_type, q.label AS q_label, q.prompt AS q_prompt, q.options AS q_options,
+    q.answer AS q_answer, q.explanation AS q_explanation, q.hint AS q_hint,
+    q.kana_char AS q_kana_char, q.kanji_char AS q_kanji_char
+  FROM cards c
+  JOIN questions q ON q.id = c.question_id
+  JOIN question_sets qs ON qs.id = q.set_id
+  JOIN meetings m ON m.id = qs.meeting_id
 `;
 
-const PUBLISHED_WORD_CONTENT = `
-  EXISTS (
-    SELECT 1
-    FROM line_tokens lt
-    JOIN story_lines sl ON sl.id = lt.line_id
-    JOIN scenes sc ON sc.id = sl.scene_id
-    JOIN stories s ON s.id = sc.story_id
-    JOIN meetings m ON m.id = s.meeting_id
-    WHERE lt.word_id = w.id
-      AND m.status = 'published'
-  )
-  OR EXISTS (
-    SELECT 1
-    FROM kana_words kw
-    JOIN kana k ON k.char = kw.char
-    JOIN meetings m ON m.kana_group_key = k.group_key
-    WHERE kw.word_id = w.id
-      AND m.learn_type = 'kana'
-      AND m.status = 'published'
-  )
-  OR EXISTS (
-    SELECT 1
-    FROM kanji_words kw
-    JOIN meeting_kanji mk ON mk.kanji_char = kw.char
-    JOIN meetings m ON m.id = mk.meeting_id
-    WHERE kw.word_id = w.id
-      AND m.status = 'published'
-  )
-`;
-
-const PUBLISHED_CARD_CONTENT = `
-  (
-    (
-      c.word_id IS NOT NULL
-      AND EXISTS (SELECT 1 FROM words w WHERE w.id = c.word_id AND (${PUBLISHED_WORD_CONTENT}))
-    )
-    OR (
-      c.kana_char IS NOT NULL
-      AND EXISTS (
-        SELECT 1
-        FROM kana k
-        JOIN meetings m ON m.kana_group_key = k.group_key
-        WHERE k.char = c.kana_char
-          AND m.learn_type = 'kana'
-          AND m.status = 'published'
-      )
-    )
-    OR (
-      c.kanji_char IS NOT NULL
-      AND EXISTS (
-        SELECT 1
-        FROM meeting_kanji mk
-        JOIN meetings m ON m.id = mk.meeting_id
-        WHERE mk.kanji_char = c.kanji_char
-          AND m.status = 'published'
-      )
-    )
-    OR (
-      c.question_id IS NOT NULL
-      AND EXISTS (
-        SELECT 1
-        FROM questions q
-        JOIN question_sets qs ON qs.id = q.set_id
-        JOIN meetings m ON m.id = qs.meeting_id
-        WHERE q.id = c.question_id
-          AND m.status = 'published'
-      )
-    )
-  )
-`;
-
-function getCardContent(
-  input: NewFlashcard,
-  app: FastifyInstance,
-): CardContent {
-  const references = [
-    input.wordId !== undefined,
-    input.kanaChar !== undefined,
-    input.kanjiChar !== undefined,
-    input.questionId !== undefined,
-  ];
-  if (references.filter(Boolean).length !== 1) {
-    throw app.httpErrors.badRequest(
-      "Exactly one of wordId, kanaChar, kanjiChar, or questionId is required",
-    );
-  }
-
-  if (input.wordId !== undefined) {
-    return {
-      kind: "word",
-      wordId: input.wordId,
-      kanaChar: null,
-      kanjiChar: null,
-      questionId: null,
-    };
-  }
-  if (input.kanaChar !== undefined) {
-    return {
-      kind: "kana",
-      wordId: null,
-      kanaChar: input.kanaChar,
-      kanjiChar: null,
-      questionId: null,
-    };
-  }
-  if (input.kanjiChar !== undefined) {
-    return {
-      kind: "kanji",
-      wordId: null,
-      kanaChar: null,
-      kanjiChar: input.kanjiChar,
-      questionId: null,
-    };
-  }
-  if (input.questionId !== undefined) {
-    return {
-      kind: "question",
-      wordId: null,
-      kanaChar: null,
-      kanjiChar: null,
-      questionId: input.questionId,
-    };
-  }
-
-  throw app.httpErrors.badRequest(
-    "Exactly one flashcard content reference is required",
-  );
-}
-
-function toFlashcard(row: FlashcardRow, app: FastifyInstance): Flashcard {
-  const references = [
-    row.word_id,
-    row.kana_char,
-    row.kanji_char,
-    row.question_id,
-  ];
-  if (references.filter((reference) => reference !== null).length !== 1) {
-    throw app.httpErrors.internalServerError(
-      `Flashcard "${row.id}" must reference exactly one content item`,
-    );
-  }
-
-  const fields = {
+function toFlashcard(row: FlashcardRow): Flashcard {
+  return {
     id: row.id,
+    questionId: row.question_id,
+    setId: row.set_id,
+    meetingId: row.meeting_id,
+    question: {
+      id: row.question_id,
+      type: row.q_type,
+      label: row.q_label,
+      prompt: row.q_prompt,
+      options: row.q_options,
+      answer: row.q_answer,
+      explanation: row.q_explanation,
+      hint: row.q_hint,
+      kanaChar: row.q_kana_char,
+      kanjiChar: row.q_kanji_char,
+    },
     addedAt: row.added_at.toISOString(),
     due: row.due.toISOString(),
     stability: row.stability,
@@ -221,183 +134,75 @@ function toFlashcard(row: FlashcardRow, app: FastifyInstance): Flashcard {
     lastReview: row.last_review?.toISOString() ?? null,
     updatedAt: row.updated_at.toISOString(),
   };
-
-  if (row.word_id !== null) {
-    return {
-      ...fields,
-      kind: "word",
-      wordId: row.word_id,
-      kanaChar: null,
-      kanjiChar: null,
-      questionId: null,
-    };
-  }
-  if (row.kana_char !== null) {
-    return {
-      ...fields,
-      kind: "kana",
-      wordId: null,
-      kanaChar: row.kana_char,
-      kanjiChar: null,
-      questionId: null,
-    };
-  }
-  if (row.kanji_char !== null) {
-    return {
-      ...fields,
-      kind: "kanji",
-      wordId: null,
-      kanaChar: null,
-      kanjiChar: row.kanji_char,
-      questionId: null,
-    };
-  }
-
-  if (row.question_id === null) {
-    throw app.httpErrors.internalServerError(
-      `Flashcard "${row.id}" has no content reference`,
-    );
-  }
-  return {
-    ...fields,
-    kind: "question",
-    wordId: null,
-    kanaChar: null,
-    kanjiChar: null,
-    questionId: row.question_id,
-  };
 }
 
+// Nilai awal FSRS untuk kartu baru, urutannya sama dengan kolom di INSERT di bawah.
+function initialSchedule(now: Date) {
+  const s = createInitialSchedule(now);
+  return [
+    new Date(s.due),
+    s.stability,
+    s.difficulty,
+    s.elapsedDays,
+    s.scheduledDays,
+    s.learningSteps,
+    s.reps,
+    s.lapses,
+    s.state,
+    s.lastReview ? new Date(s.lastReview) : null,
+  ];
+}
+
+const INSERT_COLUMNS = `
+  user_id, question_id, added_at, due, stability, difficulty, elapsed_days,
+  scheduled_days, learning_steps, reps, lapses, state, last_review, updated_at
+`;
+
 export function createFlashcardService(app: FastifyInstance) {
-  async function hasPublishedContent(
-    client: PoolClient,
-    content: CardContent,
-  ): Promise<boolean> {
-    let query: string;
-    let value: number | string;
-
-    switch (content.kind) {
-      case "word":
-        query = `SELECT EXISTS (
-          SELECT 1 FROM words w
-          WHERE w.id = $1 AND (${PUBLISHED_WORD_CONTENT})
-        ) AS is_available`;
-        value = content.wordId;
-        break;
-      case "kana":
-        query = `SELECT EXISTS (
-          SELECT 1
-          FROM kana k
-          JOIN meetings m ON m.kana_group_key = k.group_key
-          WHERE k.char = $1
-            AND m.learn_type = 'kana'
-            AND m.status = 'published'
-        ) AS is_available`;
-        value = content.kanaChar;
-        break;
-      case "kanji":
-        query = `SELECT EXISTS (
-          SELECT 1
-          FROM meeting_kanji mk
-          JOIN meetings m ON m.id = mk.meeting_id
-          WHERE mk.kanji_char = $1 AND m.status = 'published'
-        ) AS is_available`;
-        value = content.kanjiChar;
-        break;
-      case "question":
-        query = `SELECT EXISTS (
-          SELECT 1
-          FROM questions q
-          JOIN question_sets qs ON qs.id = q.set_id
-          JOIN meetings m ON m.id = qs.meeting_id
-          WHERE q.id = $1 AND m.status = 'published'
-        ) AS is_available`;
-        value = content.questionId;
-        break;
-    }
-
-    const { rows } = await client.query<{ is_available: boolean }>(query, [
-      value,
-    ]);
-    return rows[0]?.is_available === true;
+  async function findOne(userId: string, id: string): Promise<Flashcard> {
+    const { rows } = await app.pg.query<FlashcardRow>(
+      `${CARD_SELECT} WHERE c.user_id = $1 AND c.id = $2`,
+      [userId, id],
+    );
+    if (!rows[0]) throw app.httpErrors.notFound(`Flashcard "${id}" not found`);
+    return toFlashcard(rows[0]);
   }
 
   return {
-    async create(userId: string, input: NewFlashcard): Promise<Flashcard> {
-      const content = getCardContent(input, app);
-      const now = new Date();
-      const schedule = createInitialSchedule(now);
-
-      try {
-        return await app.pg.transact(async (client) => {
-          if (!(await hasPublishedContent(client, content))) {
-            throw app.httpErrors.notFound(
-              "Flashcard content was not found in a published meeting",
-            );
-          }
-
-          const { rows } = await client.query<FlashcardRow>(
-            `INSERT INTO cards (
-               user_id, word_id, kana_char, kanji_char, question_id, added_at,
-               due, stability, difficulty, elapsed_days, scheduled_days,
-               learning_steps, reps, lapses, state, last_review, updated_at
-             )
-             VALUES (
-               $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-               $11, $12, $13, $14, $15, $16, $17
-             )
-             ON CONFLICT DO NOTHING
-             RETURNING ${RETURNING_CARD}`,
-            [
-              userId,
-              content.wordId,
-              content.kanaChar,
-              content.kanjiChar,
-              content.questionId,
-              now,
-              new Date(schedule.due),
-              schedule.stability,
-              schedule.difficulty,
-              schedule.elapsedDays,
-              schedule.scheduledDays,
-              schedule.learningSteps,
-              schedule.reps,
-              schedule.lapses,
-              schedule.state,
-              schedule.lastReview ? new Date(schedule.lastReview) : null,
-              now,
-            ],
-          );
-          const row = rows[0];
-          if (!row) {
-            throw app.httpErrors.conflict(
-              "Flashcard for this content already exists",
-            );
-          }
-          return toFlashcard(row, app);
-        });
-      } catch (error) {
-        if (
-          typeof error === "object" &&
-          error !== null &&
-          "code" in error &&
-          error.code === "23503"
-        ) {
-          throw app.httpErrors.notFound(
-            "Flashcard content or user was not found",
-          );
-        }
-        throw error;
+    /** Tambah satu kartu dari soal (misalnya soal yang salah dijawab). */
+    async create(userId: string, questionId: number): Promise<Flashcard> {
+      const { rows: available } = await app.pg.query(
+        `SELECT 1
+         FROM questions q
+         JOIN question_sets qs ON qs.id = q.set_id
+         JOIN meetings m ON m.id = qs.meeting_id
+         WHERE q.id = $1 AND m.status = 'published'`,
+        [questionId],
+      );
+      if (available.length === 0) {
+        throw app.httpErrors.notFound(
+          "Soal tidak ditemukan di meeting yang sudah dipublish",
+        );
       }
+
+      const now = new Date();
+      const { rows } = await app.pg.query<{ id: string }>(
+        `INSERT INTO cards (${INSERT_COLUMNS})
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $3)
+         ON CONFLICT (user_id, question_id) DO NOTHING
+         RETURNING id`,
+        [userId, questionId, now, ...initialSchedule(now)],
+      );
+      if (!rows[0])
+        throw app.httpErrors.conflict("Flashcard untuk soal ini sudah ada");
+      return findOne(userId, rows[0].id);
     },
 
     /**
-     * Dipanggil meeting service saat SEMUA step meeting selesai, di dalam transaksi
-     * yang sama dengan update progress. Membuat kartu untuk:
-     *   - semua kata yang ditautkan token story meeting itu (kecuali partikel/kata bantu)
-     *   - kanji yang diajarkan (meeting kanji) atau kana grup-nya (meeting kana)
-     * Kartu yang sudah ada tidak diubah (ON CONFLICT DO NOTHING), jadi jadwal FSRS
-     * tidak ter-reset dan aman dipanggil berulang. Mengembalikan jumlah kartu baru.
+     * Dipanggil meeting service saat SEMUA step meeting selesai, di dalam transaksi yang
+     * sama dengan update progress. Membuat satu kartu untuk setiap soal latihan meeting
+     * itu (ex_<meeting>_c dan ex_<meeting>_as). Kartu yang sudah ada tidak diubah, jadi
+     * jadwal FSRS tidak ter-reset dan aman dipanggil berulang. Mengembalikan jumlah kartu baru.
      */
     async addMeetingCards(
       client: PoolClient,
@@ -405,67 +210,178 @@ export function createFlashcardService(app: FastifyInstance) {
       meetingId: string,
     ): Promise<number> {
       const now = new Date();
-      const s = createInitialSchedule(now);
       const { rowCount } = await client.query(
-        `INSERT INTO cards (
-           user_id, word_id, kana_char, kanji_char, added_at,
-           due, stability, difficulty, elapsed_days, scheduled_days,
-           learning_steps, reps, lapses, state, last_review, updated_at
-         )
-         SELECT $1, src.word_id, src.kana_char, src.kanji_char, $3,
-                $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $3
-         FROM (
-           SELECT DISTINCT lt.word_id, NULL::text AS kana_char, NULL::text AS kanji_char
-           FROM stories st
-           JOIN scenes sc ON sc.story_id = st.id
-           JOIN story_lines sl ON sl.scene_id = sc.id
-           JOIN line_tokens lt ON lt.line_id = sl.id
-           JOIN words w ON w.id = lt.word_id
-           WHERE st.meeting_id = $2
-             AND NOT (string_to_array(COALESCE(w.pos, ''), ',')
-                      && ARRAY['prt', 'aux', 'aux-v', 'aux-adj', 'cop'])
-           UNION ALL
-           SELECT NULL, NULL, mk.kanji_char
-           FROM meeting_kanji mk
-           WHERE mk.meeting_id = $2
-           UNION ALL
-           SELECT NULL, k.char, NULL
-           FROM meetings m
-           JOIN kana k ON k.group_key = m.kana_group_key
-           WHERE m.id = $2 AND m.learn_type = 'kana'
-         ) src
-         ON CONFLICT DO NOTHING`,
-        [
-          userId,
-          meetingId,
-          now,
-          new Date(s.due),
-          s.stability,
-          s.difficulty,
-          s.elapsedDays,
-          s.scheduledDays,
-          s.learningSteps,
-          s.reps,
-          s.lapses,
-          s.state,
-          s.lastReview ? new Date(s.lastReview) : null,
-        ],
+        `INSERT INTO cards (${INSERT_COLUMNS})
+         SELECT $1, q.id, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $3
+         FROM questions q
+         JOIN question_sets qs ON qs.id = q.set_id
+         WHERE qs.meeting_id = $2 AND qs.kind = 'latihan'
+         ORDER BY qs.id, q.order_no
+         ON CONFLICT (user_id, question_id) DO NOTHING`,
+        [userId, meetingId, now, ...initialSchedule(now)],
       );
       return rowCount ?? 0;
     },
 
+    /**
+     * Catat satu review. Rating dihitung dari jawaban, lalu FSRS menjadwalkan ulang kartu.
+     * Idempoten lewat clientId: kiriman ulang dengan clientId yang sama tidak dihitung lagi,
+     * hanya mengembalikan kondisi kartu saat ini dan hasil review yang dulu.
+     */
+    async review(
+      userId: string,
+      cardId: string,
+      input: ReviewFlashcard,
+    ): Promise<FlashcardReviewResult> {
+      const client = await app.pg.connect();
+      let review: FlashcardReviewResult["review"];
+      try {
+        await client.query("BEGIN");
+
+        // Kunci kartu: request kembar untuk kartu yang sama menunggu di sini.
+        const { rows: cards } = await client.query<FlashcardRow>(
+          `SELECT * FROM cards WHERE id = $1 AND user_id = $2 FOR UPDATE`,
+          [cardId, userId],
+        );
+        const card = cards[0];
+        if (!card)
+          throw app.httpErrors.notFound(`Flashcard "${cardId}" not found`);
+
+        const { rows: previous } = await client.query<{
+          user_id: string;
+          card_id: string;
+          rating: FlashcardRatingValue;
+          correct: boolean;
+          help_used: boolean;
+          duration_ms: number;
+          reviewed_at: Date;
+        }>(
+          `SELECT user_id, card_id, rating, correct, help_used, duration_ms, reviewed_at
+           FROM review_logs WHERE client_id = $1`,
+          [input.clientId],
+        );
+
+        if (previous[0]) {
+          // Kiriman ulang. clientId dipakai untuk kartu/user lain = salah pakai di client.
+          const p = previous[0];
+          if (p.user_id !== userId || p.card_id !== card.id) {
+            throw app.httpErrors.conflict(
+              "clientId sudah dipakai untuk review lain",
+            );
+          }
+          await client.query("COMMIT");
+          review = {
+            rating: p.rating,
+            correct: p.correct,
+            helpUsed: p.help_used,
+            durationMs: p.duration_ms,
+            reviewedAt: p.reviewed_at.toISOString(),
+          };
+        } else {
+          const helpUsed = input.helpUsed ?? false;
+          const rating = ratingFromAnswer({
+            correct: input.correct,
+            helpUsed,
+            durationMs: input.durationMs,
+          });
+          const reviewedAt = clampReviewedAt(
+            input.reviewedAt,
+            card.last_review ?? card.added_at,
+            new Date(),
+          );
+
+          const result = reviewFlashcard(
+            {
+              due: card.due.toISOString(),
+              stability: card.stability,
+              difficulty: card.difficulty,
+              elapsedDays: card.elapsed_days,
+              scheduledDays: card.scheduled_days,
+              learningSteps: card.learning_steps,
+              reps: card.reps,
+              lapses: card.lapses,
+              state: card.state,
+              lastReview: card.last_review?.toISOString() ?? null,
+            },
+            RATING_NAME[rating],
+            reviewedAt,
+          );
+          const next = result.card;
+
+          await client.query(
+            `UPDATE cards SET
+               due = $2, stability = $3, difficulty = $4, elapsed_days = $5,
+               scheduled_days = $6, learning_steps = $7, reps = $8, lapses = $9,
+               state = $10, last_review = $11, updated_at = now()
+             WHERE id = $1`,
+            [
+              card.id,
+              new Date(next.due),
+              next.stability,
+              next.difficulty,
+              next.elapsedDays,
+              next.scheduledDays,
+              next.learningSteps,
+              next.reps,
+              next.lapses,
+              next.state,
+              next.lastReview ? new Date(next.lastReview) : reviewedAt,
+            ],
+          );
+
+          await client.query(
+            `INSERT INTO review_logs
+               (user_id, card_id, client_id, rating, state_before, elapsed_days,
+                scheduled_days, correct, help_used, duration_ms, reviewed_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+            [
+              userId,
+              card.id,
+              input.clientId,
+              rating,
+              result.log.stateBefore,
+              result.log.elapsedDays,
+              result.log.scheduledDays,
+              input.correct,
+              helpUsed,
+              input.durationMs,
+              reviewedAt,
+            ],
+          );
+
+          await client.query("COMMIT");
+          review = {
+            rating,
+            correct: input.correct,
+            helpUsed,
+            durationMs: input.durationMs,
+            reviewedAt: reviewedAt.toISOString(),
+          };
+        }
+      } catch (error) {
+        await client.query("ROLLBACK");
+        // Balapan clientId yang sama untuk dua kartu berbeda → kena UNIQUE.
+        if ((error as { code?: string }).code === "23505") {
+          throw app.httpErrors.conflict(
+            "clientId sudah dipakai untuk review lain",
+          );
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+
+      return { card: await findOne(userId, cardId), review };
+    },
+
     async getDue(userId: string): Promise<Flashcard[]> {
       const { rows } = await app.pg.query<FlashcardRow>(
-        `SELECT ${RETURNING_CARD}
-         FROM cards c
-         WHERE c.user_id = $1
-           AND c.due <= now()
-           AND ${PUBLISHED_CARD_CONTENT}
+        `${CARD_SELECT}
+         WHERE c.user_id = $1 AND c.due <= now() AND m.status = 'published'
          ORDER BY c.due, c.id`,
         [userId],
       );
-
-      return rows.map((row) => toFlashcard(row, app));
+      return rows.map(toFlashcard);
     },
 
     async delete(userId: string, id: string): Promise<void> {
@@ -473,9 +389,8 @@ export function createFlashcardService(app: FastifyInstance) {
         "DELETE FROM cards WHERE user_id = $1 AND id = $2",
         [userId, id],
       );
-      if (rowCount === 0) {
+      if (rowCount === 0)
         throw app.httpErrors.notFound(`Flashcard "${id}" not found`);
-      }
     },
   };
 }

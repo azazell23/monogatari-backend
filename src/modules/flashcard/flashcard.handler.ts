@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type {
   FlashcardParams,
   NewFlashcard,
+  ReviewFlashcard,
 } from "./flashcard.schema.js";
 import type { FlashcardService } from "./flashcard.service.js";
 
@@ -11,8 +12,14 @@ export function createFlashcardHandler(service: FlashcardService) {
       req: FastifyRequest<{ Body: NewFlashcard }>,
       reply: FastifyReply,
     ) {
-      const card = await service.create(req.user.sub, req.body);
+      const card = await service.create(req.user.sub, req.body.questionId);
       return reply.code(201).send(card);
+    },
+
+    async review(
+      req: FastifyRequest<{ Params: FlashcardParams; Body: ReviewFlashcard }>,
+    ) {
+      return service.review(req.user.sub, req.params.id, req.body);
     },
 
     async getDue(req: FastifyRequest) {

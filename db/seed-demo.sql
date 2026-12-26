@@ -176,20 +176,32 @@ INSERT INTO meeting_kanji (meeting_id, kanji_char, order_no) VALUES ('m1', '店'
 
 -- Set latihan: ex_<meeting>_c (kanji) dan ex_<meeting>_as (setelah story)
 INSERT INTO question_sets (id, meeting_id, kind, title, time_limit_sec) VALUES ('ex_m1_c', 'm1', 'latihan', 'Latihan kanji', -1);
+INSERT INTO question_sets (id, meeting_id, kind, title, time_limit_sec) VALUES ('ex_c1_c', 'c1', 'latihan', 'Latihan huruf', -1);
+INSERT INTO question_sets (id, meeting_id, kind, title, time_limit_sec) VALUES ('ex_c2_c', 'c2', 'latihan', 'Latihan huruf', -1);
 INSERT INTO question_sets (id, meeting_id, kind, title, time_limit_sec) VALUES ('ex_c1_as', 'c1', 'latihan', 'Latihan cerita', -1);
 INSERT INTO question_sets (id, meeting_id, kind, title, time_limit_sec) VALUES ('ex_c2_as', 'c2', 'latihan', 'Latihan cerita', -1);
 INSERT INTO question_sets (id, meeting_id, kind, title, time_limit_sec) VALUES ('ex_m1_as', 'm1', 'latihan', 'Latihan cerita', -1);
 
 -- Soal
-INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, word_id) VALUES (1, 'ex_m1_c', NULL, 1, 'choice', 'Pilih on''yomi kanji ini', '{"text": "水"}', '["スイ", "イン", "テン", "ミン"]', '{"index": 0}', NULL, NULL);
-INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, word_id) VALUES (2, 'ex_m1_c', NULL, 2, 'choice', 'Pilih kun''yomi kanji ini', '{"text": "水"}', '["みず", "みせ", "のみ", "あめ"]', '{"index": 0}', NULL, NULL);
-INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, word_id) VALUES (3, 'ex_m1_c', NULL, 3, 'choice', 'Pilih on''yomi kanji ini', '{"text": "飲"}', '["イン", "スイ", "テン", "カン"]', '{"index": 0}', NULL, NULL);
-INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, word_id) VALUES (4, 'ex_m1_c', NULL, 4, 'choice', 'Pilih kun''yomi kanji ini', '{"text": "飲"}', '["の(む)", "み(る)", "よ(む)", "か(う)"]', '{"index": 0}', NULL, NULL);
-INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, word_id) VALUES (5, 'ex_m1_c', NULL, 5, 'choice', 'Pilih on''yomi kanji ini', '{"text": "店"}', '["テン", "イン", "スイ", "セン"]', '{"index": 0}', NULL, NULL);
-INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, word_id) VALUES (6, 'ex_m1_c', NULL, 6, 'choice', 'Pilih kun''yomi kanji ini', '{"text": "店"}', '["みせ", "みず", "いえ", "まち"]', '{"index": 0}', NULL, NULL);
-INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, word_id) VALUES (7, 'ex_c1_as', NULL, 1, 'choice', 'Bagaimana kabar Siti?', '{"text": "げんき？"}', '["Baik", "Sakit", "Lelah"]', '{"index": 0}', NULL, NULL);
-INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, word_id) VALUES (8, 'ex_c2_as', NULL, 1, 'choice', 'Apa yang dipesan Siti?', '{"text": "コーヒーとケーキ、ください。"}', '["Kopi dan kue", "Es krim dan kopi", "Teh dan kue"]', '{"index": 0}', NULL, NULL);
-INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, word_id) VALUES (9, 'ex_m1_as', NULL, 1, 'choice', 'Apa yang Siti minum setiap hari?', '{"text": "毎日、水を飲みます。"}', '["Air", "Kopi", "Teh"]', '{"index": 0}', NULL, NULL);
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation) VALUES (1, 'ex_m1_c', NULL, 1, 'choice', 'Pilih on''yomi kanji ini', '{"text": "水"}', '["スイ", "イン", "テン", "ミン"]', '{"index": 0}', NULL);
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation) VALUES (2, 'ex_m1_c', NULL, 2, 'choice', 'Pilih kun''yomi kanji ini', '{"text": "水"}', '["みず", "みせ", "のみ", "あめ"]', '{"index": 0}', NULL);
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation) VALUES (3, 'ex_m1_c', NULL, 3, 'choice', 'Pilih on''yomi kanji ini', '{"text": "飲"}', '["イン", "スイ", "テン", "カン"]', '{"index": 0}', NULL);
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation) VALUES (4, 'ex_m1_c', NULL, 4, 'choice', 'Pilih kun''yomi kanji ini', '{"text": "飲"}', '["の(む)", "み(る)", "よ(む)", "か(う)"]', '{"index": 0}', NULL);
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation) VALUES (5, 'ex_m1_c', NULL, 5, 'choice', 'Pilih on''yomi kanji ini', '{"text": "店"}', '["テン", "イン", "スイ", "セン"]', '{"index": 0}', NULL);
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation) VALUES (6, 'ex_m1_c', NULL, 6, 'choice', 'Pilih kun''yomi kanji ini', '{"text": "店"}', '["みせ", "みず", "いえ", "まち"]', '{"index": 0}', NULL);
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation) VALUES (7, 'ex_c1_as', NULL, 1, 'choice', 'Bagaimana kabar Siti?', '{"text": "げんき？"}', '["Baik", "Sakit", "Lelah"]', '{"index": 0}', NULL);
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation) VALUES (8, 'ex_c2_as', NULL, 1, 'choice', 'Apa yang dipesan Siti?', '{"text": "コーヒーとケーキ、ください。"}', '["Kopi dan kue", "Es krim dan kopi", "Teh dan kue"]', '{"index": 0}', NULL);
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation) VALUES (9, 'ex_m1_as', NULL, 1, 'choice', 'Apa yang Siti minum setiap hari?', '{"text": "毎日、水を飲みます。"}', '["Air", "Kopi", "Teh"]', '{"index": 0}', NULL);
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, kana_char) VALUES (10, 'ex_c1_c', NULL, 1, 'choice', 'Pilih romaji huruf ini', '{"text": "あ"}', '["a", "i", "u", "e"]', '{"index": 0}', NULL, 'あ');
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, kana_char) VALUES (11, 'ex_c1_c', NULL, 2, 'choice', 'Pilih romaji huruf ini', '{"text": "い"}', '["i", "u", "e", "o"]', '{"index": 0}', NULL, 'い');
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, kana_char) VALUES (12, 'ex_c1_c', NULL, 3, 'choice', 'Pilih romaji huruf ini', '{"text": "う"}', '["u", "e", "o", "a"]', '{"index": 0}', NULL, 'う');
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, kana_char) VALUES (13, 'ex_c1_c', NULL, 4, 'choice', 'Pilih romaji huruf ini', '{"text": "え"}', '["e", "o", "a", "i"]', '{"index": 0}', NULL, 'え');
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, kana_char) VALUES (14, 'ex_c1_c', NULL, 5, 'choice', 'Pilih romaji huruf ini', '{"text": "お"}', '["o", "a", "i", "u"]', '{"index": 0}', NULL, 'お');
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, kana_char) VALUES (15, 'ex_c2_c', NULL, 1, 'choice', 'Pilih romaji huruf ini', '{"text": "ア"}', '["a", "i", "u", "e"]', '{"index": 0}', NULL, 'ア');
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, kana_char) VALUES (16, 'ex_c2_c', NULL, 2, 'choice', 'Pilih romaji huruf ini', '{"text": "イ"}', '["i", "u", "e", "o"]', '{"index": 0}', NULL, 'イ');
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, kana_char) VALUES (17, 'ex_c2_c', NULL, 3, 'choice', 'Pilih romaji huruf ini', '{"text": "ウ"}', '["u", "e", "o", "a"]', '{"index": 0}', NULL, 'ウ');
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, kana_char) VALUES (18, 'ex_c2_c', NULL, 4, 'choice', 'Pilih romaji huruf ini', '{"text": "エ"}', '["e", "o", "a", "i"]', '{"index": 0}', NULL, 'エ');
+INSERT INTO questions (id, set_id, section_id, order_no, type, label, prompt, options, answer, explanation, kana_char) VALUES (19, 'ex_c2_c', NULL, 5, 'choice', 'Pilih romaji huruf ini', '{"text": "オ"}', '["o", "a", "i", "u"]', '{"index": 0}', NULL, 'オ');
 
 -- Bentuk konjugasi kata
 INSERT INTO word_forms (id, word_id, form, form_type, romaji, note, order_no) VALUES (1, 2, 'げんきだった', 'ta_form', 'genkidatta', NULL, NULL);
@@ -301,7 +313,7 @@ SELECT pg_catalog.setval('kanji_words_id_seq', 3, true);
 SELECT pg_catalog.setval('line_tokens_id_seq', 54, true);
 
 -- Lanjutkan nomor id setelah data demo
-SELECT pg_catalog.setval('questions_id_seq', 9, true);
+SELECT pg_catalog.setval('questions_id_seq', 19, true);
 
 -- Lanjutkan nomor id setelah data demo
 SELECT pg_catalog.setval('scenes_id_seq', 3, true);
@@ -314,5 +326,14 @@ SELECT pg_catalog.setval('word_forms_id_seq', 98, true);
 
 -- Lanjutkan nomor id setelah data demo
 SELECT pg_catalog.setval('words_id_seq', 32, true);
+
+-- Soal kanji hasil generate: kanji_char dan hint (arti kanji); explanation kosong.
+-- Soal setelah story tanpa hint/explanation (diisi admin; di demo kosong supaya kelihatan fallback).
+UPDATE questions SET kanji_char = '水', hint = 'air' WHERE set_id = 'ex_m1_c' AND prompt->>'text' = '水';
+UPDATE questions SET kanji_char = '飲', hint = 'minum' WHERE set_id = 'ex_m1_c' AND prompt->>'text' = '飲';
+UPDATE questions SET kanji_char = '店', hint = 'toko' WHERE set_id = 'ex_m1_c' AND prompt->>'text' = '店';
+
+-- Soal huruf kana hasil generate: hint = tip kana (masih kosong di data kana sekarang).
+UPDATE questions q SET hint = k.tip FROM kana k WHERE q.kana_char = k.char;
 
 COMMIT;

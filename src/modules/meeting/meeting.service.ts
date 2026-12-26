@@ -246,7 +246,7 @@ export function createMeetingService(
     };
   }
 
-  return {
+  const service = {
     async getMeetingById(
       input: MeetingParams,
       userId: string,
@@ -297,7 +297,10 @@ export function createMeetingService(
         meetingProgress,
       );
     },
-    async createProgress(input: CreateProgressBody): Promise<MeetingProgress> {
+    /** Mulai meeting, lalu langsung kembalikan isi meeting + progress (sama seperti GET /meetings/:id). */
+    async createProgress(
+      input: CreateProgressBody,
+    ): Promise<MeetingWithProgress> {
       const { rows: meetings } = await app.pg.query<{ id: string }>(
         `SELECT id FROM meetings WHERE id = $1 AND status = 'published'`,
         [input.meetingId],
@@ -344,7 +347,7 @@ export function createMeetingService(
         );
       }
 
-      return toMeetingProgress(rows[0]);
+      return service.getMeetingById({ id: input.meetingId }, input.userId);
     },
     async completeStep(input: CompleteStepBody): Promise<MeetingProgress> {
       // Update progress dan pembuatan kartu dalam satu transaksi: kalau salah satu
@@ -480,6 +483,7 @@ export function createMeetingService(
       return meetingRows.map((row) => toSimplerMeeting(row, null));
     },
   };
+  return service;
 }
 
 export type MeetingService = ReturnType<typeof createMeetingService>;

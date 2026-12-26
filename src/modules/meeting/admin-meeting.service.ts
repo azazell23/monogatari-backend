@@ -204,6 +204,14 @@ export function createMeetingAdminService(app: FastifyInstance, deps: Deps) {
       );
     }
 
+    // Meeting kana: latihan huruf tidak wajib (belum ada generator), tapi kalau ada harus lengkap.
+    if (
+      meeting.learn_type === "kana" &&
+      (await findSet(kanjiSetId(meeting.id)))
+    ) {
+      blockers.push(...(await setBlockers(kanjiSetId(meeting.id), "")));
+    }
+
     // Semua meeting: latihan setelah story minimal satu soal.
     blockers.push(
       ...(await setBlockers(
@@ -390,9 +398,7 @@ export function createMeetingAdminService(app: FastifyInstance, deps: Deps) {
 
       const [story, kanjiSet, storySet, check] = await Promise.all([
         deps.story.findByMeeting(id),
-        meeting.learn_type === "kanji"
-          ? findSet(kanjiSetId(id))
-          : Promise.resolve(null),
+        findSet(kanjiSetId(id)), // latihan huruf: kanji (generate) atau kana (seed)
         findSet(storySetId(id)),
         publishCheck(meeting),
       ]);

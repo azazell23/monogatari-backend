@@ -11,7 +11,10 @@ export async function up(client: Client) {
       state_before    smallint CHECK (state_before BETWEEN 0 AND 3),
       elapsed_days    integer,
       scheduled_days  integer,
+      -- input dari client; rating di atas dihitung backend dari tiga kolom ini
+      correct         boolean NOT NULL,
       help_used       boolean NOT NULL DEFAULT false,
+      duration_ms     integer NOT NULL CHECK (duration_ms >= 0),
       reviewed_at     timestamptz NOT NULL
     );
   `);

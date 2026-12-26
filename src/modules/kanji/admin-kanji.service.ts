@@ -122,6 +122,23 @@ export function createKanjiAdminService(app: FastifyInstance) {
     return kanji;
   }
 
+  /**
+   * Soal kanji hasil generate (kanji_char terisi): hint = arti kanji. Waktu arti berubah,
+   * hint ikut diganti — tapi hanya yang masih kosong atau masih sama dengan arti lama,
+   * supaya hint yang sudah ditulis ulang admin tidak tertimpa.
+   */
+  async function syncKanjiHints(
+    char: string,
+    oldMeaning: string | null,
+    newMeaning: string | null,
+  ) {
+    await app.pg.query(
+      `UPDATE questions SET hint = $3
+       WHERE kanji_char = $1 AND (hint IS NULL OR hint = $2)`,
+      [char, oldMeaning, newMeaning],
+    );
+  }
+
   const api = {
     findMany,
 
@@ -223,6 +240,7 @@ export function createKanjiAdminService(app: FastifyInstance) {
     findOne,
 
     async update(char: string, body: UpdateKanjiBody): Promise<AdminKanji> {
+      const before = await findOne(char);
       // meaning diisi admin → sumbernya jadi "human".
       const { rowCount } = await app.pg.query(
         `UPDATE kanji SET
@@ -244,7 +262,11 @@ export function createKanjiAdminService(app: FastifyInstance) {
       );
       if (rowCount === 0)
         throw app.httpErrors.notFound(`Kanji ${char} tidak ditemukan`);
-      return findOne(char);
+      const after = await findOne(char);
+      if (after.meaning !== before.meaning) {
+        await syncKanjiHints(char, before.meaning, after.meaning);
+      }
+      return after;
     },
 
     /** Tombol verify: arti draf dianggap benar tanpa diubah. */

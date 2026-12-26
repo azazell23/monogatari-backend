@@ -103,7 +103,7 @@ export const AdminMeetingDetail = Type.Object({
   kanji: Type.Union([Type.Array(AdminKanji), Type.Null()]),
   kana: Type.Union([Type.Array(AdminKanaChar), Type.Null()]),
   exercises: Type.Object({
-    kanji: Type.Union([AdminQuestionSet, Type.Null()]), // ex_<meeting>_c
+    kanji: Type.Union([AdminQuestionSet, Type.Null()]), // ex_<meeting>_c (latihan huruf, kanji atau kana)
     story: Type.Union([AdminQuestionSet, Type.Null()]), // ex_<meeting>_as
   }),
   publishCheck: PublishCheck,

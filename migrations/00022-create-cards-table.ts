@@ -5,10 +5,8 @@ export async function up(client: Client) {
     CREATE TABLE cards (
       id                 bigserial PRIMARY KEY,
       user_id            uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      word_id            integer REFERENCES words(id),
-      kana_char          text REFERENCES kana(char),
-      kanji_char         text REFERENCES kanji(char),
-      question_id        integer REFERENCES questions(id),
+      -- Kartu = soal yang diulang. Huruf/kanji yang ditanya ada di questions.kana_char / kanji_char.
+      question_id        integer NOT NULL REFERENCES questions(id),
       added_at           timestamptz NOT NULL DEFAULT now(),
       -- kolom FSRS (sama dengan objek Card di ts-fsrs)
       due                timestamptz NOT NULL,
@@ -22,12 +20,9 @@ export async function up(client: Client) {
       state              smallint NOT NULL DEFAULT 0 CHECK (state BETWEEN 0 AND 3),
       last_review        timestamptz,
       updated_at         timestamptz NOT NULL DEFAULT now(),
-      CHECK (num_nonnulls(word_id, kana_char, kanji_char, question_id) = 1),
-      UNIQUE (user_id, word_id),
-      UNIQUE (user_id, kana_char),
-      UNIQUE (user_id, kanji_char),
       UNIQUE (user_id, question_id)
     );
+    CREATE INDEX cards_user_due_idx ON cards (user_id, due);
   `);
 }
 

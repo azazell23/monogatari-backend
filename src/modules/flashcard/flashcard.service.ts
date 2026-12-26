@@ -391,6 +391,69 @@ export function createFlashcardService(app: FastifyInstance) {
       }
     },
 
+    /**
+     * Dipanggil meeting service saat SEMUA step meeting selesai, di dalam transaksi
+     * yang sama dengan update progress. Membuat kartu untuk:
+     *   - semua kata yang ditautkan token story meeting itu (kecuali partikel/kata bantu)
+     *   - kanji yang diajarkan (meeting kanji) atau kana grup-nya (meeting kana)
+     * Kartu yang sudah ada tidak diubah (ON CONFLICT DO NOTHING), jadi jadwal FSRS
+     * tidak ter-reset dan aman dipanggil berulang. Mengembalikan jumlah kartu baru.
+     */
+    async addMeetingCards(
+      client: PoolClient,
+      userId: string,
+      meetingId: string,
+    ): Promise<number> {
+      const now = new Date();
+      const s = createInitialSchedule(now);
+      const { rowCount } = await client.query(
+        `INSERT INTO cards (
+           user_id, word_id, kana_char, kanji_char, added_at,
+           due, stability, difficulty, elapsed_days, scheduled_days,
+           learning_steps, reps, lapses, state, last_review, updated_at
+         )
+         SELECT $1, src.word_id, src.kana_char, src.kanji_char, $3,
+                $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $3
+         FROM (
+           SELECT DISTINCT lt.word_id, NULL::text AS kana_char, NULL::text AS kanji_char
+           FROM stories st
+           JOIN scenes sc ON sc.story_id = st.id
+           JOIN story_lines sl ON sl.scene_id = sc.id
+           JOIN line_tokens lt ON lt.line_id = sl.id
+           JOIN words w ON w.id = lt.word_id
+           WHERE st.meeting_id = $2
+             AND NOT (string_to_array(COALESCE(w.pos, ''), ',')
+                      && ARRAY['prt', 'aux', 'aux-v', 'aux-adj', 'cop'])
+           UNION ALL
+           SELECT NULL, NULL, mk.kanji_char
+           FROM meeting_kanji mk
+           WHERE mk.meeting_id = $2
+           UNION ALL
+           SELECT NULL, k.char, NULL
+           FROM meetings m
+           JOIN kana k ON k.group_key = m.kana_group_key
+           WHERE m.id = $2 AND m.learn_type = 'kana'
+         ) src
+         ON CONFLICT DO NOTHING`,
+        [
+          userId,
+          meetingId,
+          now,
+          new Date(s.due),
+          s.stability,
+          s.difficulty,
+          s.elapsedDays,
+          s.scheduledDays,
+          s.learningSteps,
+          s.reps,
+          s.lapses,
+          s.state,
+          s.lastReview ? new Date(s.lastReview) : null,
+        ],
+      );
+      return rowCount ?? 0;
+    },
+
     async getDue(userId: string): Promise<Flashcard[]> {
       const { rows } = await app.pg.query<FlashcardRow>(
         `SELECT ${RETURNING_CARD}

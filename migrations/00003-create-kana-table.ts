@@ -8,8 +8,6 @@ export async function up(client: Client) {
       order_no       smallint NOT NULL,
       romaji         text NOT NULL,
       tip            text,
-      example_word   text,
-      example_gloss  text,
       UNIQUE (group_key, order_no)
     );
   `);

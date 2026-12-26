@@ -13,6 +13,7 @@ export async function up(client: Client) {
       options      jsonb,
       answer       jsonb NOT NULL,
       explanation  text,
+      hint         text,
       word_id      integer REFERENCES words(id),
       UNIQUE (set_id, order_no)
     );

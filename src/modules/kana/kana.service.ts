@@ -10,8 +10,6 @@ type KanaRow = {
   char: string;
   romaji: string;
   tip: string | null;
-  example_word: string | null;
-  example_gloss: string | null;
 };
 
 type KanaGroupRow = {
@@ -25,8 +23,6 @@ function toKana(row: KanaRow): Kana {
     char: row.char,
     romaji: row.romaji,
     tip: row.tip,
-    exampleWord: row.example_word,
-    exampleGloss: row.example_gloss,
   };
 }
 
@@ -67,9 +63,7 @@ export function createKanaService(app: FastifyInstance) {
         SELECT 
           k.char,
           k.romaji,
-          k.tip,
-          k.example_word,
-          k.example_gloss
+          k.tip
         FROM
           kana_groups kg
         JOIN

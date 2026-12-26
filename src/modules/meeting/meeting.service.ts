@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import type { FlashcardService } from "../flashcard/flashcard.service.js";
 import type { KanaService } from "../kana/kana.service.js";
 import type { KanjiService } from "../kanji/kanji.service.js";
 import type { QuestionService } from "../question/question.service.js";
@@ -125,6 +126,7 @@ type MeetingDependencies = {
   kanji: KanjiService;
   story: StoryService;
   question: QuestionService;
+  flashcard: FlashcardService;
 };
 
 type MeetingProgressRow = {
@@ -158,7 +160,7 @@ function toMeetingWithProgress(
 
 export function createMeetingService(
   app: FastifyInstance,
-  { kana, kanji, story, question }: MeetingDependencies,
+  { kana, kanji, story, question, flashcard }: MeetingDependencies,
 ) {
   async function getKanaLearningContent(meeting: MeetingRow) {
     if (meeting.kana_group_key === null) {
@@ -345,38 +347,52 @@ export function createMeetingService(
       return toMeetingProgress(rows[0]);
     },
     async completeStep(input: CompleteStepBody): Promise<MeetingProgress> {
-      let { rows } = await app.pg.query<MeetingProgressRow>(
-        `
-        UPDATE user_meeting_progress
-        SET learn_done_at = CASE WHEN $1 THEN NOW() ELSE learn_done_at END,
-            story_done_at = CASE WHEN $2 THEN NOW() ELSE story_done_at END,
-            exercise_done_at = CASE WHEN $3 THEN NOW() ELSE exercise_done_at END
-        WHERE user_id = $4
-          AND meeting_id = $5
-          AND EXISTS (
-            SELECT 1
-            FROM meetings m
-            WHERE m.id = user_meeting_progress.meeting_id
-              AND m.status = 'published'
-          )
-        RETURNING user_id, meeting_id, started_on, learn_done_at, story_done_at, exercise_done_at;
-        `,
-        [
-          input.step === "learn",
-          input.step === "story",
-          input.step === "exercise",
-          input.userId,
-          input.meetingId,
-        ],
-      );
-
-      if (rows.length === 0 || !rows[0]) {
-        throw app.httpErrors.notFound(
-          `Progress for user "${input.userId}" and meeting "${input.meetingId}" not found`,
+      // Update progress dan pembuatan kartu dalam satu transaksi: kalau salah satu
+      // gagal, dua-duanya batal.
+      return app.pg.transact(async (client) => {
+        const { rows } = await client.query<MeetingProgressRow>(
+          `
+          UPDATE user_meeting_progress
+          SET learn_done_at = CASE WHEN $1 THEN NOW() ELSE learn_done_at END,
+              story_done_at = CASE WHEN $2 THEN NOW() ELSE story_done_at END,
+              exercise_done_at = CASE WHEN $3 THEN NOW() ELSE exercise_done_at END
+          WHERE user_id = $4
+            AND meeting_id = $5
+            AND EXISTS (
+              SELECT 1
+              FROM meetings m
+              WHERE m.id = user_meeting_progress.meeting_id
+                AND m.status = 'published'
+            )
+          RETURNING user_id, meeting_id, started_on, learn_done_at, story_done_at, exercise_done_at;
+          `,
+          [
+            input.step === "learn",
+            input.step === "story",
+            input.step === "exercise",
+            input.userId,
+            input.meetingId,
+          ],
         );
-      }
 
-      return toMeetingProgress(rows[0]);
+        const row = rows[0];
+        if (!row) {
+          throw app.httpErrors.notFound(
+            `Progress for user "${input.userId}" and meeting "${input.meetingId}" not found`,
+          );
+        }
+
+        // Meeting selesai (semua step terisi, dicek dari database) → buat flashcard.
+        if (row.learn_done_at && row.story_done_at && row.exercise_done_at) {
+          await flashcard.addMeetingCards(
+            client,
+            input.userId,
+            input.meetingId,
+          );
+        }
+
+        return toMeetingProgress(row);
+      });
     },
 
     async getNextMeeting(userId: string): Promise<SimplerMeeting> {

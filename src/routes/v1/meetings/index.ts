@@ -1,4 +1,5 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
+import { createFlashcardService } from "../../../modules/flashcard/flashcard.service.js";
 import { createKanaService } from "../../../modules/kana/kana.service.js";
 import { createKanjiService } from "../../../modules/kanji/kanji.service.js";
 import { createMeetingHandler } from "../../../modules/meeting/meeting.handler.js";
@@ -22,6 +23,7 @@ const meetings: FastifyPluginAsyncTypebox = async (app) => {
       kanji: createKanjiService(app),
       story: createStoryService(app, wordService),
       question: createQuestionService(app),
+      flashcard: createFlashcardService(app),
     }),
   );
 
@@ -46,7 +48,7 @@ const meetings: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["Meetings"],
         summary: "Create meeting progress",
-        Params: MeetingParams,
+        params: MeetingParams,
         response: { 200: MeetingProgress },
       },
     },

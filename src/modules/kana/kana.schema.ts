@@ -11,8 +11,6 @@ export const Kana = Type.Object({
   char: Type.String(),
   romaji: Type.String(),
   tip: Type.Union([Type.String(), Type.Null()]),
-  exampleWord: Type.Union([Type.String(), Type.Null()]),
-  exampleGloss: Type.Union([Type.String(), Type.Null()]),
 });
 export type Kana = Static<typeof Kana>;
 

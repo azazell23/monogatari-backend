@@ -95,6 +95,55 @@ export const MeetingParams = Type.Object({
 });
 export type MeetingParams = Static<typeof MeetingParams>;
 
+// ---- Daftar meeting (cursor dua arah) ----------------------------------------------
+
+// Tanpa before/after: daftar dibuka di posisi user (meeting berikutnya).
+// after=<orderNo>  → 10 meeting sesudahnya, before=<orderNo> → 10 meeting sebelumnya.
+export const MeetingListQuery = Type.Object(
+  {
+    phaseId: Type.Optional(Type.Integer({ minimum: 1 })),
+    before: Type.Optional(Type.Integer({ minimum: 0 })),
+    after: Type.Optional(Type.Integer({ minimum: 0 })),
+  },
+  { additionalProperties: false },
+);
+export type MeetingListQuery = Static<typeof MeetingListQuery>;
+
+export const MeetingProgressStatus = Type.Union([
+  Type.Literal("not_started"),
+  Type.Literal("in_progress"),
+  Type.Literal("completed"),
+]);
+export type MeetingProgressStatus = Static<typeof MeetingProgressStatus>;
+
+export const MeetingListItem = Type.Object({
+  id: Type.String(),
+  orderNo: Type.Integer(),
+  phase: MeetingPhase,
+  title: Type.String(),
+  learnType: Type.Union([MeetingLearnType, Type.Null()]),
+  newChars: Type.Union([Type.String(), Type.Null()]),
+  // Meeting yang disarankan dikerjakan sekarang (sama dengan GET /meetings/next).
+  isNext: Type.Boolean(),
+  progress: Type.Object({
+    status: MeetingProgressStatus,
+    startedOn: Type.Union([Type.String({ format: "date" }), Type.Null()]),
+    learnDone: Type.Boolean(),
+    storyDone: Type.Boolean(),
+    exerciseDone: Type.Boolean(),
+  }),
+});
+export type MeetingListItem = Static<typeof MeetingListItem>;
+
+export const MeetingList = Type.Object({
+  meetings: Type.Array(MeetingListItem),
+  // Kirim sebagai ?before= untuk memuat meeting sebelumnya; null = sudah paling awal.
+  prevCursor: Type.Union([Type.Integer(), Type.Null()]),
+  // Kirim sebagai ?after= untuk memuat meeting sesudahnya; null = sudah paling akhir.
+  nextCursor: Type.Union([Type.Integer(), Type.Null()]),
+});
+export type MeetingList = Static<typeof MeetingList>;
+
 // Kuota meeting harian (waktu server). Meeting dihitung saat SELESAI (ketiga step beres).
 export const MeetingQuota = Type.Object({
   pendingReviews: Type.Integer({ minimum: 0 }), // kartu yang harus dikerjakan dulu

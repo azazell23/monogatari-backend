@@ -1,9 +1,9 @@
-// Mengisi data demo (3 meeting: hiragana, katakana, kanji) dari db/seed-demo.sql.
+// Mengisi data demo (3 meeting: hiragana, katakana, kanji + paket simulasi JFT-Basic) dari db/seed-demo.sql.
 //
 //   npm run seed:demo
 //
 // Jalankan setelah migrate:up. Seluruh isi file jalan dalam satu transaksi, dan
-// ditolak kalau tabel meetings/words/kanji sudah berisi data.
+// ditolak kalau tabel meetings/words/kanji/question_sets sudah berisi data.
 
 import { readFileSync } from "node:fs";
 import pg from "pg";
@@ -21,7 +21,7 @@ async function main() {
   try {
     await client.query(sql);
     console.log(
-      "Data demo dimuat: meeting c1 (hiragana), c2 (katakana), m1 (kanji).",
+      "Data demo dimuat: meeting c1 (hiragana), c2 (katakana), m1 (kanji); simulasi sim_001, sim_002, sim_003 (3 menit), sim_099 (draft).",
     );
   } catch (err) {
     await client.query("ROLLBACK").catch(() => {});

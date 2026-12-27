@@ -25,6 +25,8 @@ export const IDLE_MIN_MS = 10 * 60_000;
 // ---- Aturan kartu baru ---------------------------------------------------------
 /** Kartu baru baru bisa dikerjakan 24 jam setelah dibuat (selesai meeting). */
 export const NEW_CARD_DELAY_MS = 24 * 60 * 60_000;
+/** Kartu dari soal simulasi yang salah: maksimal sekian kartu jatuh tempo per hari. */
+export const SIMULATION_CARDS_PER_DAY = 10;
 
 const RATING_NAME: Record<FlashcardRatingValue, FlashcardRating> = {
   1: "again",
@@ -69,7 +71,8 @@ type FlashcardRow = {
   id: string;
   question_id: number;
   set_id: string;
-  meeting_id: string;
+  meeting_id: string | null;
+  stimulus: unknown;
   added_at: Date;
   due: Date;
   stability: number;
@@ -93,9 +96,14 @@ type FlashcardRow = {
   q_kanji_char: string | null;
 };
 
+// Soal latihan tampil kalau meeting-nya published; soal simulasi kalau set-nya published.
+const PUBLISHED = `(m.status = 'published' OR qs.status = 'published')`;
+
+// Kartu dari soal simulasi bisa berasal dari soal grup (satu bacaan/audio untuk beberapa soal).
+// stimulus = prompt soal pertama grup itu, supaya kartu anggota grup tetap punya bacaan/audionya.
 const CARD_SELECT = `
   SELECT
-    c.id, c.question_id, q.set_id, qs.meeting_id, c.added_at, c.due,
+    c.id, c.question_id, q.set_id, qs.meeting_id, gl.prompt AS stimulus, c.added_at, c.due,
     c.stability, c.difficulty, c.elapsed_days, c.scheduled_days, c.learning_steps,
     c.reps, c.lapses, c.state, c.last_review, c.updated_at,
     q.type AS q_type, q.label AS q_label, q.prompt AS q_prompt, q.options AS q_options,
@@ -104,7 +112,13 @@ const CARD_SELECT = `
   FROM cards c
   JOIN questions q ON q.id = c.question_id
   JOIN question_sets qs ON qs.id = q.set_id
-  JOIN meetings m ON m.id = qs.meeting_id
+  LEFT JOIN meetings m ON m.id = qs.meeting_id
+  LEFT JOIN LATERAL (
+    SELECT g.prompt FROM questions g
+    WHERE q.group_no IS NOT NULL AND g.set_id = q.set_id
+      AND g.group_no = q.group_no AND g.order_no < q.order_no
+    ORDER BY g.order_no LIMIT 1
+  ) gl ON true
 `;
 
 function toFlashcard(row: FlashcardRow): Flashcard {
@@ -113,6 +127,7 @@ function toFlashcard(row: FlashcardRow): Flashcard {
     questionId: row.question_id,
     setId: row.set_id,
     meetingId: row.meeting_id,
+    stimulus: row.stimulus ?? null,
     question: {
       id: row.question_id,
       type: row.q_type,
@@ -171,8 +186,8 @@ export function createFlashcardService(app: FastifyInstance) {
        FROM cards c
        JOIN questions q ON q.id = c.question_id
        JOIN question_sets qs ON qs.id = q.set_id
-       JOIN meetings m ON m.id = qs.meeting_id
-       WHERE c.user_id = $1 AND c.due <= now() AND m.status = 'published'`,
+       LEFT JOIN meetings m ON m.id = qs.meeting_id
+       WHERE c.user_id = $1 AND c.due <= now() AND ${PUBLISHED}`,
       [userId],
     );
     return rows[0]?.n ?? 0;
@@ -204,8 +219,8 @@ export function createFlashcardService(app: FastifyInstance) {
         `SELECT 1
          FROM questions q
          JOIN question_sets qs ON qs.id = q.set_id
-         JOIN meetings m ON m.id = qs.meeting_id
-         WHERE q.id = $1 AND m.status = 'published'`,
+         LEFT JOIN meetings m ON m.id = qs.meeting_id
+         WHERE q.id = $1 AND ${PUBLISHED}`,
         [questionId],
       );
       if (available.length === 0) {
@@ -248,6 +263,39 @@ export function createFlashcardService(app: FastifyInstance) {
          ORDER BY qs.id, q.order_no
          ON CONFLICT (user_id, question_id) DO NOTHING`,
         [userId, meetingId, now, ...initialSchedule(now)],
+      );
+      return rowCount ?? 0;
+    },
+
+    /**
+     * Kartu dari soal simulasi yang dijawab salah (fitur Premium). Dipanggil di dalam transaksi
+     * penyelesaian tes. Kartu disebar: maksimal SIMULATION_CARDS_PER_DAY kartu jatuh tempo per hari,
+     * mulai 24 jam lagi, supaya tidak menumpuk. Soal yang sudah punya kartu dilewati.
+     * Mengembalikan jumlah kartu baru.
+     */
+    async addQuestionCards(
+      client: PoolClient,
+      userId: string,
+      questionIds: number[],
+    ): Promise<number> {
+      if (questionIds.length === 0) return 0;
+      const now = new Date();
+      const [, ...rest] = initialSchedule(now);
+      const dues = questionIds.map(
+        (_, i) =>
+          new Date(
+            now.getTime() +
+              NEW_CARD_DELAY_MS +
+              Math.floor(i / SIMULATION_CARDS_PER_DAY) * 24 * 60 * 60_000,
+          ),
+      );
+      const { rowCount } = await client.query(
+        `INSERT INTO cards (${INSERT_COLUMNS})
+         SELECT $1, t.qid, $3, t.due, $5, $6, $7, $8, $9, $10, $11, $12, $13, $3
+         FROM unnest($2::int[], $4::timestamptz[]) WITH ORDINALITY AS t(qid, due, ord)
+         ORDER BY t.ord
+         ON CONFLICT (user_id, question_id) DO NOTHING`,
+        [userId, questionIds, now, dues, ...rest],
       );
       return rowCount ?? 0;
     },
@@ -412,7 +460,7 @@ export function createFlashcardService(app: FastifyInstance) {
     async getDue(userId: string): Promise<Flashcard[]> {
       const { rows } = await app.pg.query<FlashcardRow>(
         `${CARD_SELECT}
-         WHERE c.user_id = $1 AND c.due <= now() AND m.status = 'published'
+         WHERE c.user_id = $1 AND c.due <= now() AND ${PUBLISHED}
          ORDER BY c.due, c.id`,
         [userId],
       );

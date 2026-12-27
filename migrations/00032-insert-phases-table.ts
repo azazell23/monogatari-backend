@@ -5,13 +5,8 @@ export async function up(client: Client) {
     INSERT INTO phases (id, level) VALUES
       (1, 'Hiragana'),
       (2, 'Katakana'),
-      (3, 'a1'),
-      (4, 'a2')
+      (3, 'Kanji')
   `);
 }
 
-export async function down(client: Client) {
-  await client.query(`
-    DELETE FROM phases WHERE id IN (1, 2, 3, 4);
-  `);
-}
+export async function down(client: Client) {}

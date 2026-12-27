@@ -7,6 +7,9 @@ export async function up(client: Client) {
       set_id       text NOT NULL REFERENCES question_sets(id) ON DELETE CASCADE,
       section_id   integer REFERENCES exam_sections(id),
       order_no     smallint NOT NULL,
+      -- Simulasi: soal dengan group_no sama memakai satu bacaan/audio, disimpan di prompt soal
+      -- pertama grup itu. null = soal berdiri sendiri.
+      group_no     smallint,
       type         text NOT NULL CHECK (type IN ('choice', 'listen', 'order', 'match')),
       label        text,
       prompt       jsonb,

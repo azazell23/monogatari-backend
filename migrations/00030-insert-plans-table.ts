@@ -11,8 +11,4 @@ export async function up(client: Client) {
   `);
 }
 
-export async function down(client: Client) {
-  await client.query(`
-    DELETE FROM plans WHERE code IN ('prem-1', 'prem-2', 'prem-3', 'trial');
-  `);
-}
+export async function down(client: Client) {}

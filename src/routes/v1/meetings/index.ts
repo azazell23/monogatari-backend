@@ -5,6 +5,8 @@ import { createKanjiService } from "../../../modules/kanji/kanji.service.js";
 import { createMeetingHandler } from "../../../modules/meeting/meeting.handler.js";
 import { createMeetingService } from "../../../modules/meeting/meeting.service.js";
 import {
+  MeetingList,
+  MeetingListQuery,
   MeetingParams,
   MeetingProgress,
   MeetingQuota,
@@ -26,6 +28,24 @@ const meetings: FastifyPluginAsyncTypebox = async (app) => {
       question: createQuestionService(app),
       flashcard: createFlashcardService(app),
     }),
+  );
+
+  app.get(
+    "/",
+    {
+      config: { public: false },
+      schema: {
+        tags: ["Meetings"],
+        summary:
+          "Daftar meeting dengan status progress user (10 per pemuatan, cursor dua arah)",
+        description:
+          "Tanpa before/after: dibuka di meeting berikutnya. prevCursor → ?before=, nextCursor → ?after=. " +
+          "phaseId opsional untuk filter per phase.",
+        querystring: MeetingListQuery,
+        response: { 200: MeetingList },
+      },
+    },
+    handler.listMeetings,
   );
 
   app.get(

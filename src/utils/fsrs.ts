@@ -41,7 +41,7 @@ export interface FlashcardReviewOption {
   scheduledDays: number;
 }
 
-const scheduler = fsrs();
+const scheduler = fsrs({ enable_short_term: false });
 
 const ratingValues: Record<FlashcardRating, Grade> = {
   again: Rating.Again,

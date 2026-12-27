@@ -1,9 +1,12 @@
 import type { FastifyRequest } from "fastify";
-import type { MeetingParams } from "./meeting.schema.js";
+import type { MeetingListQuery, MeetingParams } from "./meeting.schema.js";
 import type { MeetingService } from "./meeting.service.js";
 
 export function createMeetingHandler(service: MeetingService) {
   return {
+    async listMeetings(req: FastifyRequest<{ Querystring: MeetingListQuery }>) {
+      return service.listMeetings(req.user.sub, req.query);
+    },
     async getMeetingById(req: FastifyRequest<{ Params: MeetingParams }>) {
       return service.getMeetingById(req.params, req.user.sub);
     },

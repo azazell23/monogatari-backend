@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 
 const check: FastifyPluginAsyncTypebox = async (app) => {
-  app.get("/", {}, async (req, reply) => {
+  app.get("/", { schema: { tags: ["Admin"] } }, async (req, reply) => {
     return { status: "ok" };
   });
 };

@@ -19,7 +19,9 @@ export const Flashcard = Type.Object({
   id: Type.String(),
   questionId: Type.Integer(),
   setId: Type.String(), // ex_<meeting>_c / ex_<meeting>_as
-  meetingId: Type.String(),
+  meetingId: Type.Union([Type.String(), Type.Null()]), // null untuk kartu dari soal simulasi
+  // Bacaan/audio bersama untuk soal grup simulasi (prompt soal pertama grup). null kalau tidak ada.
+  stimulus: Type.Unknown(),
   // Isi soal untuk ditampilkan (prompt, options, answer, hint, kanaChar/kanjiChar, ...)
   question: Question,
   addedAt: Type.String({ format: "date-time" }),

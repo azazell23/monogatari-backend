@@ -5,6 +5,13 @@ import swaggerUi from "@fastify/swagger-ui";
 export default fp(
   async (app) => {
     await app.register(swagger, {
+      // Sembunyikan semua route admin dari dokumentasi. Endpoint-nya tetap jalan.
+      transform: ({ schema, url }) => ({
+        url,
+        schema: url.startsWith("/api/v1/admin")
+          ? { ...schema, hide: true }
+          : schema,
+      }),
       openapi: {
         openapi: "3.0.3",
         info: {
@@ -28,11 +35,11 @@ export default fp(
           { name: "Users", description: "User profile" },
           { name: "Meetings", description: "Learning meetings and progress" },
           { name: "Flashcards", description: "Spaced-repetition flashcards" },
-          { name: "Kana", description: "Kana learning content" },
-          { name: "Kanji", description: "Kanji learning content" },
-          { name: "Words", description: "Vocabulary content" },
-          { name: "Stories", description: "Reading stories" },
-          { name: "Question sets", description: "Exercises and question sets" },
+          { name: "Simulations", description: "JFT-Basic simulation tests" },
+          {
+            name: "Subscriptions",
+            description: "Plans, trial, and premium status",
+          },
         ],
       },
     });

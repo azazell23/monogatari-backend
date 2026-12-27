@@ -13,6 +13,9 @@ import type {
   MeetingProgress,
   MeetingStatus,
   CreateProgressBody,
+  MeetingList,
+  MeetingListItem,
+  MeetingListQuery,
   MeetingQuota,
   MeetingWithProgress,
   SimplerMeeting,
@@ -63,6 +66,118 @@ type MeetingRow = {
   new_chars: string | null;
   status: MeetingStatus;
 };
+
+// Meeting berikutnya untuk user: meeting yang sedang berjalan, kalau tidak ada,
+// meeting published pertama setelah meeting terakhir yang sudah selesai.
+// Dipakai GET /meetings/next dan penanda isNext di daftar meeting. Parameter $1 = userId.
+const NEXT_MEETING_CTE = `
+  WITH incomplete AS (
+    SELECT m.id, m.order_no
+    FROM user_meeting_progress ump
+    JOIN meetings m ON m.id = ump.meeting_id
+    WHERE ump.user_id = $1
+      AND m.status = 'published'
+      AND (
+        ump.learn_done_at IS NULL
+        OR ump.story_done_at IS NULL
+        OR ump.exercise_done_at IS NULL
+      )
+    ORDER BY m.order_no
+    LIMIT 1
+  ),
+  last_completed AS (
+    SELECT MAX(m.order_no) AS order_no
+    FROM user_meeting_progress ump
+    JOIN meetings m ON m.id = ump.meeting_id
+    WHERE ump.user_id = $1
+      AND m.status = 'published'
+      AND ump.learn_done_at IS NOT NULL
+      AND ump.story_done_at IS NOT NULL
+      AND ump.exercise_done_at IS NOT NULL
+  )
+`;
+const NEXT_MEETING_WHERE = `
+  m.status = 'published'
+  AND (
+    m.id = (SELECT id FROM incomplete)
+    OR (
+      NOT EXISTS (SELECT 1 FROM incomplete)
+      AND m.order_no > COALESCE((SELECT order_no FROM last_completed), 0)
+    )
+  )
+`;
+const NEXT_MEETING_ORDER = `
+  CASE WHEN m.id = (SELECT id FROM incomplete) THEN 0 ELSE 1 END,
+  m.order_no
+`;
+
+/** Jumlah meeting per pemuatan daftar. */
+export const MEETING_LIST_PAGE_SIZE = 10;
+
+type MeetingListRow = {
+  id: string;
+  order_no: number;
+  phase_id: number;
+  phase_name: string;
+  title: string;
+  learn_type: MeetingLearnType | null;
+  new_chars: string | null;
+  started_on: string | null;
+  learn_done_at: Date | null;
+  story_done_at: Date | null;
+  exercise_done_at: Date | null;
+};
+
+// $1 = userId. Kondisi tambahan ditempel setelah WHERE.
+const MEETING_LIST_SELECT = `
+  SELECT
+    m.id, m.order_no, p.id AS phase_id, p.level AS phase_name, m.title, m.learn_type,
+    CASE
+      WHEN m.learn_type = 'kanji' THEN (
+        SELECT string_agg(mk.kanji_char, '' ORDER BY mk.order_no)
+        FROM meeting_kanji mk WHERE mk.meeting_id = m.id
+      )
+      WHEN m.learn_type = 'kana' THEN (
+        SELECT string_agg(k.char, '' ORDER BY k.order_no)
+        FROM kana k WHERE k.group_key = m.kana_group_key
+      )
+      ELSE NULL
+    END AS new_chars,
+    ump.started_on::text AS started_on, ump.learn_done_at, ump.story_done_at, ump.exercise_done_at
+  FROM meetings m
+  JOIN phases p ON p.id = m.phase_id
+  LEFT JOIN user_meeting_progress ump ON ump.meeting_id = m.id AND ump.user_id = $1
+`;
+
+function toMeetingListItem(
+  row: MeetingListRow,
+  nextId: string | null,
+): MeetingListItem {
+  const learnDone = row.learn_done_at !== null;
+  const storyDone = row.story_done_at !== null;
+  const exerciseDone = row.exercise_done_at !== null;
+  return {
+    id: row.id,
+    orderNo: row.order_no,
+    phase: { id: row.phase_id, name: row.phase_name, subtitle: null },
+    title: row.title,
+    learnType: row.learn_type,
+    newChars: row.new_chars,
+    isNext: row.id === nextId,
+    progress: {
+      status:
+        row.started_on === null
+          ? "not_started"
+          : learnDone && storyDone && exerciseDone
+            ? "completed"
+            : "in_progress",
+      startedOn: row.started_on,
+      learnDone,
+      storyDone,
+      exerciseDone,
+    },
+  };
+}
 
 const MEETING_SELECT = `
   SELECT
@@ -465,51 +580,125 @@ export function createMeetingService(
       });
     },
 
+    /**
+     * Daftar meeting published, MEETING_LIST_PAGE_SIZE per pemuatan, urut order_no.
+     * Tanpa before/after daftar dibuka di posisi user: mulai dari meeting berikutnya
+     * (atau meeting pertama yang belum selesai di phase yang difilter), supaya meeting yang
+     * sudah selesai tidak menutupi yang belum. Kalau semuanya sudah selesai, dibuka di akhir.
+     */
+    async listMeetings(
+      userId: string,
+      query: MeetingListQuery,
+    ): Promise<MeetingList> {
+      if (query.before !== undefined && query.after !== undefined) {
+        throw app.httpErrors.badRequest("Pakai salah satu: before atau after");
+      }
+      const size = MEETING_LIST_PAGE_SIZE;
+      const phaseId = query.phaseId ?? null;
+      const filter = `m.status = 'published' AND ($2::smallint IS NULL OR m.phase_id = $2)`;
+
+      const { rows: nextRows } = await app.pg.query<{
+        id: string;
+        order_no: number;
+        phase_id: number;
+      }>(
+        `${NEXT_MEETING_CTE}
+         SELECT m.id, m.order_no, m.phase_id FROM meetings m
+         WHERE ${NEXT_MEETING_WHERE}
+         ORDER BY ${NEXT_MEETING_ORDER}
+         LIMIT 1`,
+        [userId],
+      );
+      const next = nextRows[0] ?? null;
+
+      const page = async (
+        cond: string,
+        order: "ASC" | "DESC",
+        limit: number,
+        value: number,
+      ) => {
+        const { rows } = await app.pg.query<MeetingListRow>(
+          `${MEETING_LIST_SELECT}
+           WHERE ${filter} AND ${cond}
+           ORDER BY m.order_no ${order}
+           LIMIT ${limit}`,
+          [userId, phaseId, value],
+        );
+        return order === "DESC" ? rows.reverse() : rows;
+      };
+
+      let rows: MeetingListRow[];
+      if (query.after !== undefined) {
+        rows = await page("m.order_no > $3", "ASC", size, query.after);
+      } else if (query.before !== undefined) {
+        rows = await page("m.order_no < $3", "DESC", size, query.before);
+      } else {
+        let anchor: number | null = null;
+        if (next && (phaseId === null || next.phase_id === phaseId)) {
+          anchor = next.order_no;
+        } else {
+          const { rows: first } = await app.pg.query<{ order_no: number }>(
+            `SELECT m.order_no FROM meetings m
+             LEFT JOIN user_meeting_progress ump ON ump.meeting_id = m.id AND ump.user_id = $1
+             WHERE ${filter}
+               AND (ump.meeting_id IS NULL OR ump.learn_done_at IS NULL
+                    OR ump.story_done_at IS NULL OR ump.exercise_done_at IS NULL)
+             ORDER BY m.order_no LIMIT 1`,
+            [userId, phaseId],
+          );
+          anchor = first[0]?.order_no ?? null;
+        }
+
+        if (anchor === null) {
+          // Semua sudah selesai: buka di akhir daftar.
+          rows = await page("$3::int IS NOT NULL", "DESC", size, 0);
+        } else {
+          const forward = await page("m.order_no >= $3", "ASC", size, anchor);
+          // Di dekat akhir daftar, isi sisa slot dengan meeting sebelumnya supaya layar tetap penuh.
+          const back =
+            forward.length < size
+              ? await page(
+                  "m.order_no < $3",
+                  "DESC",
+                  size - forward.length,
+                  anchor,
+                )
+              : [];
+          rows = [...back, ...forward];
+        }
+      }
+
+      let prevCursor: number | null = null;
+      let nextCursor: number | null = null;
+      const first = rows[0];
+      const last = rows[rows.length - 1];
+      if (first && last) {
+        const { rows: more } = await app.pg.query<{
+          has_prev: boolean;
+          has_next: boolean;
+        }>(
+          `SELECT bool_or(m.order_no < $3) AS has_prev, bool_or(m.order_no > $4) AS has_next
+           FROM meetings m WHERE ${filter} AND $1::uuid IS NOT NULL`,
+          [userId, phaseId, first.order_no, last.order_no],
+        );
+        if (more[0]?.has_prev) prevCursor = first.order_no;
+        if (more[0]?.has_next) nextCursor = last.order_no;
+      }
+
+      return {
+        meetings: rows.map((r) => toMeetingListItem(r, next?.id ?? null)),
+        prevCursor,
+        nextCursor,
+      };
+    },
+
     async getNextMeeting(userId: string): Promise<SimplerMeeting> {
       const { rows: meetingRows } = await app.pg.query<MeetingRow>(
-        `
-        WITH incomplete AS (
-          SELECT m.id, m.order_no
-          FROM user_meeting_progress ump
-          JOIN meetings m ON m.id = ump.meeting_id
-          WHERE ump.user_id = $1
-            AND m.status = 'published'
-            AND (
-              ump.learn_done_at IS NULL
-              OR ump.story_done_at IS NULL
-              OR ump.exercise_done_at IS NULL
-            )
-          ORDER BY m.order_no
-          LIMIT 1
-        ),
-        last_completed AS (
-          SELECT MAX(m.order_no) AS order_no
-          FROM user_meeting_progress ump
-          JOIN meetings m ON m.id = ump.meeting_id
-          WHERE ump.user_id = $1
-            AND m.status = 'published'
-            AND ump.learn_done_at IS NOT NULL
-            AND ump.story_done_at IS NOT NULL
-            AND ump.exercise_done_at IS NOT NULL
-        )
-        ${MEETING_SELECT}
-        WHERE
-          m.status = 'published'
-          AND (
-            m.id = (SELECT id FROM incomplete)
-            OR (
-              NOT EXISTS (SELECT 1 FROM incomplete)
-              AND m.order_no > COALESCE(
-                (SELECT order_no FROM last_completed),
-                0
-              )
-            )
-          )
-        ORDER BY
-          CASE WHEN m.id = (SELECT id FROM incomplete) THEN 0 ELSE 1 END,
-          m.order_no
-        LIMIT 1;
-        `,
+        `${NEXT_MEETING_CTE}
+         ${MEETING_SELECT}
+         WHERE ${NEXT_MEETING_WHERE}
+         ORDER BY ${NEXT_MEETING_ORDER}
+         LIMIT 1`,
         [userId],
       );
       const meeting_ = meetingRows[0];

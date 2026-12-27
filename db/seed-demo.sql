@@ -1,21 +1,37 @@
--- Data demo Monogatari: 3 meeting yang sudah published.
+-- Data demo Monogatari: 3 meeting yang sudah published + paket simulasi JFT-Basic.
 --   c1  Hiragana  (phase 1, kana_group hira_a)  story "Selamat pagi"
 --   c2  Katakana  (phase 2, kana_group kata_a)  story "Di kafe"
---   m1  Kanji 水・飲・店 (phase 3 / a1)        story "Beli minum"
+--   m1  Kanji 水・飲・店 (phase 3)              story "Beli minum"
+--
+-- Simulasi (soal buatan sendiri untuk demo, bukan soal asli JFT-Basic):
+--   sim_001  Simulasi 1      published  13 soal, 4 bagian, ada soal grup (audio & papan)
+--   sim_002  Simulasi 2      published   8 soal, 4 bagian
+--   sim_003  Simulasi Kilat  published   4 soal, batas waktu 3 menit (untuk tes timer habis)
+--   sim_099  draft                       2 soal, TIDAK boleh muncul ke user
+--   Kunci jawaban sengaja tidak selalu di index 0. URL audio/gambar hanya placeholder (/media/...).
+--   Naskah audio ditaruh di explanation, karena prompt dikirim ke user saat tes berjalan.
 --
 -- Dibuat lewat service admin yang asli (tokenizer, JMdict, jkindrix), lalu arti, pengecoh
 -- soal, dan latihan setelah story diisi, dan setiap meeting lolos cek publish.
 --
--- Syarat: migration sudah jalan (phases, kana_groups, kana sudah terisi dari migration),
+-- Syarat: migration sudah jalan (phases, kana_groups, kana, exam_sections sudah terisi dari migration),
 -- dan tabel konten masih kosong. Jalankan: npm run seed:demo
--- Mengulang dari awal: TRUNCATE meetings, words, kanji CASCADE; lalu jalankan lagi.
+-- Mengulang dari awal: TRUNCATE meetings, words, kanji, question_sets CASCADE; lalu jalankan lagi.
+-- (ikut terhapus: soal, progress, kartu, review, dan semua percobaan simulasi)
+--
+-- Mengizinkan user mencoba simulasi lagi hari ini (batas satu simulasi per hari):
+--   DELETE FROM test_attempts WHERE user_id = '<user-id>' AND started_at >= date_trunc('day', now());
 
 BEGIN;
 
 DO $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM meetings) OR EXISTS (SELECT 1 FROM words) OR EXISTS (SELECT 1 FROM kanji) THEN
-    RAISE EXCEPTION 'Tabel meetings/words/kanji sudah berisi data. Kosongkan dulu: TRUNCATE meetings, words, kanji CASCADE;';
+  IF EXISTS (SELECT 1 FROM meetings) OR EXISTS (SELECT 1 FROM words) OR EXISTS (SELECT 1 FROM kanji)
+     OR EXISTS (SELECT 1 FROM question_sets) THEN
+    RAISE EXCEPTION 'Tabel konten sudah berisi data. Kosongkan dulu: TRUNCATE meetings, words, kanji, question_sets CASCADE;';
+  END IF;
+  IF (SELECT count(*) FROM exam_sections WHERE exam = 'JFT-Basic') <> 4 THEN
+    RAISE EXCEPTION 'exam_sections JFT-Basic belum terisi. Jalankan migrate:up dulu.';
   END IF;
 END $$;
 
@@ -335,5 +351,141 @@ UPDATE questions SET kanji_char = '店', hint = 'toko' WHERE set_id = 'ex_m1_c' 
 
 -- Soal huruf kana hasil generate: hint = tip kana (masih kosong di data kana sekarang).
 UPDATE questions q SET hint = k.tip FROM kana k WHERE q.kana_char = k.char;
+
+-- =====================================================================================
+-- Simulasi JFT-Basic
+-- =====================================================================================
+
+INSERT INTO question_sets (id, meeting_id, kind, title, time_limit_sec, status) VALUES
+  ('sim_001', NULL, 'simulasi', 'Simulasi 1',       3600, 'published'),
+  ('sim_002', NULL, 'simulasi', 'Simulasi 2',       3600, 'published'),
+  ('sim_003', NULL, 'simulasi', 'Simulasi Kilat',    180, 'published'),
+  ('sim_099', NULL, 'simulasi', 'Simulasi (draft)', 3600, 'draft');
+
+-- sec = urutan bagian: 1 Huruf & Kosakata, 2 Percakapan & Ungkapan, 3 Pendengaran, 4 Membaca.
+-- grp = group_no: soal dengan nilai sama memakai satu bacaan/audio di soal pertama grup.
+INSERT INTO questions (id, set_id, section_id, order_no, group_no, type, label, prompt, options, answer, explanation)
+SELECT v.id, v.set_id, es.id, v.order_no, v.grp, 'choice', v.label,
+       v.prompt::jsonb, v.options::jsonb, v.answer::jsonb, v.explanation
+FROM (VALUES
+  -- ===== sim_001 =====
+  -- Bagian 1: Huruf & Kosakata
+  (1001, 'sim_001', 1, 1, NULL::smallint, 'Bacaan kanji',
+   '{"text": "<u>毎日</u> にほんごを べんきょうします。", "question": "Pilih cara baca kata yang digarisbawahi."}',
+   '["まいにち", "まいび", "めいにち"]', '{"index": 0}',
+   '毎日 dibaca まいにち (setiap hari).'),
+  (1002, 'sim_001', 1, 2, NULL, 'Penggunaan kata',
+   '{"text": "あついですから、まどを（　　）ください。", "question": "Pilih kata yang tepat untuk mengisi （　　）."}',
+   '["しめて", "きって", "あけて"]', '{"index": 2}',
+   'Karena panas, jendela dibuka: まどを あけて ください.'),
+  (1003, 'sim_001', 1, 3, NULL, 'Arti & penggunaan kanji',
+   '{"text": "（　　）で くすりを かいました。", "question": "Pilih kata yang tepat untuk mengisi （　　）."}',
+   '["学校", "薬局", "銀行"]', '{"index": 1}',
+   'Obat (くすり) dibeli di apotek: 薬局 (やっきょく).'),
+  (1004, 'sim_001', 1, 4, NULL, 'Arti kata',
+   '{"image": "/media/sim/sim_001/q04.png", "imageAlt": "Gambar sebuah tas", "question": "Pilih kata yang sesuai dengan gambar."}',
+   '["かさ", "くつ", "かばん"]', '{"index": 2}',
+   'かばん = tas. かさ = payung, くつ = sepatu.'),
+  -- Bagian 2: Percakapan & Ungkapan
+  (1005, 'sim_001', 2, 5, NULL, 'Tata bahasa',
+   '{"text": "A「きのう なにを しましたか。」\nB「ともだち（　　）えいがを みました。」", "question": "Pilih kata yang tepat untuk mengisi （　　）."}',
+   '["を", "と", "に", "で"]', '{"index": 1}',
+   'と menandai teman melakukan sesuatu bersama: ともだちと.'),
+  (1006, 'sim_001', 2, 6, NULL, 'Tata bahasa',
+   '{"text": "この へやは しずか（　　）、ひろいです。", "question": "Pilih bentuk yang tepat untuk mengisi （　　）."}',
+   '["で", "くて", "だ", "に"]', '{"index": 0}',
+   'Kata sifat-な disambung dengan で: しずかで、ひろいです.'),
+  (1007, 'sim_001', 2, 7, NULL, 'Ungkapan',
+   '{"question": "Kamu datang terlambat ke tempat kerja. Apa yang kamu katakan kepada atasan?"}',
+   '["いただきます。", "おつかれさまでした。", "おそくなって、すみません。"]', '{"index": 2}',
+   'おそくなって、すみません = maaf saya terlambat.'),
+  -- Bagian 3: Pendengaran
+  (1008, 'sim_001', 3, 8, NULL, 'Percakapan',
+   '{"audio": "/media/sim/sim_001/q08.mp3", "question": "Pria itu akan pergi ke mana besok?"}',
+   '["Rumah sakit", "Bank", "Kantor pos"]', '{"index": 1}',
+   'Naskah: 女「あした、どこへ 行きますか。」男「ぎんこうへ 行きます。」 → ぎんこう = bank.'),
+  (1009, 'sim_001', 3, 9, 9, 'Toko & tempat umum',
+   '{"audio": "/media/sim/sim_001/q09.mp3", "question": "(1) Apa yang dicari pembeli?"}',
+   '["Payung", "Sepatu", "Topi"]', '{"index": 0}',
+   'Naskah: 客「すみません、かさは どこですか。」店員「3がいに あります。」 → かさ = payung.'),
+  (1010, 'sim_001', 3, 10, 9, 'Toko & tempat umum',
+   '{"question": "(2) Di lantai berapa barang itu?"}',
+   '["Lantai 1", "Lantai 2", "Lantai 3"]', '{"index": 2}',
+   '3がい = lantai 3.'),
+  -- Bagian 4: Membaca
+  (1011, 'sim_001', 4, 11, NULL, 'Memahami isi',
+   '{"text": "田中さんへ\nあしたの かいぎは 10じから 11じに かわりました。\n山田", "question": "Rapat besok jam berapa?"}',
+   '["Jam 10", "Jam 11", "Jam 12"]', '{"index": 1}',
+   '10じから 11じに かわりました = diubah dari jam 10 menjadi jam 11.'),
+  (1012, 'sim_001', 4, 12, 12, 'Mencari informasi',
+   '{"image": "/media/sim/sim_001/q12.png", "text": "ごみの 日\nもえる ごみ：月よう日・木よう日\nプラスチック：水よう日\nびん・かん：金よう日\n※ あさ 8じまでに だして ください。", "question": "(1) Sampah plastik dibuang hari apa?"}',
+   '["Senin", "Kamis", "Rabu"]', '{"index": 2}',
+   'プラスチック：水よう日 → hari Rabu.'),
+  (1013, 'sim_001', 4, 13, 12, 'Mencari informasi',
+   '{"question": "(2) Sampah harus dikeluarkan paling lambat jam berapa?"}',
+   '["Jam 7 pagi", "Jam 8 pagi", "Jam 8 malam"]', '{"index": 1}',
+   'あさ 8じまでに = paling lambat jam 8 pagi.'),
+
+  -- ===== sim_002 =====
+  (2001, 'sim_002', 1, 1, NULL, 'Bacaan kanji',
+   '{"text": "<u>電車</u>で かいしゃへ 行きます。", "question": "Pilih cara baca kata yang digarisbawahi."}',
+   '["でんしゃ", "でんき", "でんわ"]', '{"index": 0}',
+   '電車 dibaca でんしゃ (kereta listrik).'),
+  (2002, 'sim_002', 1, 2, NULL, 'Penggunaan kata',
+   '{"text": "のどが かわきました。みずが（　　）。", "question": "Pilih kata yang tepat untuk mengisi （　　）."}',
+   '["たべたいです", "のみたいです", "ねたいです"]', '{"index": 1}',
+   'Haus → ingin minum: のみたいです.'),
+  (2003, 'sim_002', 2, 3, NULL, 'Tata bahasa',
+   '{"text": "A「なんじに おきますか。」\nB「6じ（　　）おきます。」", "question": "Pilih kata yang tepat untuk mengisi （　　）."}',
+   '["に", "で", "を", "へ"]', '{"index": 0}',
+   'Waktu tertentu ditandai に: 6じに.'),
+  (2004, 'sim_002', 2, 4, NULL, 'Ungkapan',
+   '{"question": "Pekerjaanmu sudah selesai dan kamu pulang lebih dulu dari rekan kerja. Apa yang kamu katakan?"}',
+   '["いらっしゃいませ。", "おさきに しつれいします。", "はじめまして。"]', '{"index": 1}',
+   'おさきに しつれいします = permisi pulang duluan.'),
+  (2005, 'sim_002', 3, 5, NULL, 'Pengumuman & instruksi',
+   '{"audio": "/media/sim/sim_002/q05.mp3", "question": "Jam berapa kereta berangkat?"}',
+   '["7:10", "7:30", "8:00"]', '{"index": 1}',
+   'Naskah: 「つぎの でんしゃは 7じ30ぷんに でます。」 → 7:30.'),
+  (2006, 'sim_002', 3, 6, NULL, 'Percakapan',
+   '{"audio": "/media/sim/sim_002/q06.mp3", "question": "Apa yang harus dibawa besok?"}',
+   '["Pena", "Foto", "Paspor"]', '{"index": 2}',
+   'Naskah: 男「あした、なにが いりますか。」女「パスポートを もって きて ください。」'),
+  (2007, 'sim_002', 4, 7, NULL, 'Mencari informasi',
+   '{"text": "きょうは みせが やすみです。あしたは 9じから あいています。", "question": "Kapan toko buka?"}',
+   '["Hari ini jam 9", "Besok jam 9", "Besok jam 10"]', '{"index": 1}',
+   'あしたは 9じから あいています = besok buka mulai jam 9.'),
+  (2008, 'sim_002', 4, 8, NULL, 'Mencari informasi',
+   '{"text": "エレベーターは こしょうしています。かいだんを つかって ください。", "question": "Apa yang harus dilakukan?"}',
+   '["Pakai tangga", "Pakai lift", "Tunggu di lobi"]', '{"index": 0}',
+   'かいだんを つかって ください = silakan pakai tangga.'),
+
+  -- ===== sim_003 (3 menit, untuk tes timer) =====
+  (3001, 'sim_003', 1, 1, NULL, 'Bacaan kanji',
+   '{"text": "<u>水</u>を のみます。", "question": "Pilih cara baca kata yang digarisbawahi."}',
+   '["みせ", "みず", "やま"]', '{"index": 1}', '水 dibaca みず.'),
+  (3002, 'sim_003', 2, 2, NULL, 'Tata bahasa',
+   '{"text": "こうえん（　　）さんぽします。", "question": "Pilih kata yang tepat untuk mengisi （　　）."}',
+   '["に", "が", "を", "で"]', '{"index": 2}', 'Tempat yang dilalui memakai を.'),
+  (3003, 'sim_003', 3, 3, NULL, 'Percakapan',
+   '{"audio": "/media/sim/sim_003/q03.mp3", "question": "Mereka akan bertemu jam berapa?"}',
+   '["Jam 1", "Jam 2", "Jam 3"]', '{"index": 0}',
+   'Naskah: 「じゃあ、1じに えきで あいましょう。」'),
+  (3004, 'sim_003', 4, 4, NULL, 'Memahami isi',
+   '{"text": "ここで たばこを すわないで ください。", "question": "Apa yang dilarang di sini?"}',
+   '["Makan", "Merokok", "Memotret"]', '{"index": 1}', 'たばこを すわないで = jangan merokok.'),
+
+  -- ===== sim_099 (draft) =====
+  (9901, 'sim_099', 1, 1, NULL, 'Bacaan kanji',
+   '{"text": "<u>山</u>に のぼります。", "question": "Pilih cara baca kata yang digarisbawahi."}',
+   '["やま", "かわ", "みず"]', '{"index": 0}', '山 dibaca やま.'),
+  (9902, 'sim_099', 2, 2, NULL, 'Tata bahasa',
+   '{"text": "えき（　　）行きます。", "question": "Pilih kata yang tepat untuk mengisi （　　）."}',
+   '["を", "へ", "が"]', '{"index": 1}', 'Arah tujuan memakai へ.')
+) AS v(id, set_id, sec, order_no, grp, label, prompt, options, answer, explanation)
+JOIN exam_sections es ON es.exam = 'JFT-Basic' AND es.order_no = v.sec;
+
+-- Lanjutkan nomor id soal setelah soal simulasi
+SELECT setval('questions_id_seq', (SELECT max(id) FROM questions));
 
 COMMIT;

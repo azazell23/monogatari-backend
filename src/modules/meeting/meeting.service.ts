@@ -13,11 +13,30 @@ import type {
   MeetingProgress,
   MeetingStatus,
   CreateProgressBody,
+  MeetingQuota,
   MeetingWithProgress,
   SimplerMeeting,
 } from "./meeting.schema.js";
 import type { QuestionSet } from "../question/question.schema.js";
 import type { Story } from "../story/story.schema.js";
+
+// ---- Kuota meeting harian ("kuota sehat") ---------------------------------------
+// Semakin banyak kartu yang direview hari ini, semakin sedikit meeting baru yang boleh dibuka.
+// Angka dari usulan bisnis (simulasi FSRS); ubah di sini.
+export const MEETING_QUOTA_RULES: readonly {
+  maxLoad: number;
+  meetings: number;
+}[] = [
+  { maxLoad: 29, meetings: 3 }, // beban < 30
+  { maxLoad: 49, meetings: 2 }, // beban 30-49
+  { maxLoad: Number.POSITIVE_INFINITY, meetings: 1 }, // beban >= 50
+];
+
+export function meetingQuotaForLoad(reviewLoad: number): number {
+  return (
+    MEETING_QUOTA_RULES.find((r) => reviewLoad <= r.maxLoad)?.meetings ?? 1
+  );
+}
 
 type Phase = {
   id: number;
@@ -298,6 +317,36 @@ export function createMeetingService(
       );
     },
     /** Mulai meeting, lalu langsung kembalikan isi meeting + progress (sama seperti GET /meetings/:id). */
+    /**
+     * Kuota meeting hari ini (waktu server DB).
+     * - Kartu yang jatuh tempo harus dikerjakan dulu.
+     * - Kuota tergantung beban review hari ini; meeting dihitung saat selesai.
+     *   Karena hanya boleh satu meeting berjalan, cek di awal sudah cukup.
+     */
+    async getQuota(userId: string): Promise<MeetingQuota> {
+      const [pendingReviews, reviewLoad, done] = await Promise.all([
+        flashcard.countPending(userId),
+        flashcard.countReviewedToday(userId),
+        app.pg.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM user_meeting_progress
+           WHERE user_id = $1
+             AND learn_done_at IS NOT NULL AND story_done_at IS NOT NULL
+             AND exercise_done_at IS NOT NULL
+             AND GREATEST(learn_done_at, story_done_at, exercise_done_at) >= date_trunc('day', now())`,
+          [userId],
+        ),
+      ]);
+      const meetingsDone = done.rows[0]?.n ?? 0;
+      const meetingsMax = meetingQuotaForLoad(reviewLoad);
+      return {
+        pendingReviews,
+        reviewLoad,
+        meetingsDone,
+        meetingsMax,
+        canStart: pendingReviews === 0 && meetingsDone < meetingsMax,
+      };
+    },
+
     async createProgress(
       input: CreateProgressBody,
     ): Promise<MeetingWithProgress> {
@@ -328,6 +377,24 @@ export function createMeetingService(
       if (rows.length > 0) {
         throw app.httpErrors.conflict(
           `User "${input.userId}" already has a meeting in progress`,
+        );
+      }
+
+      const quota = await service.getQuota(input.userId);
+      if (quota.pendingReviews > 0) {
+        throw Object.assign(
+          app.httpErrors.conflict(
+            `Selesaikan ${quota.pendingReviews} ulangan flashcard dulu sebelum mulai meeting baru`,
+          ),
+          { code: "REVIEWS_PENDING" },
+        );
+      }
+      if (quota.meetingsDone >= quota.meetingsMax) {
+        throw Object.assign(
+          app.httpErrors.conflict(
+            `Kuota meeting hari ini sudah penuh (${quota.meetingsDone}/${quota.meetingsMax})`,
+          ),
+          { code: "MEETING_QUOTA_FULL" },
         );
       }
 

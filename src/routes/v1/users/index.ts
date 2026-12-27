@@ -9,7 +9,7 @@ import { createUserHandler } from "../../../modules/user/user.handler.js";
 const users: FastifyPluginAsyncTypebox = async (app) => {
   const handler = createUserHandler(createUserService(app));
   app.patch(
-    "/profile",
+    "/set-profile",
     {
       config: { public: false },
       schema: {

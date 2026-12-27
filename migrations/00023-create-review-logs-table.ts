@@ -17,6 +17,8 @@ export async function up(client: Client) {
       duration_ms     integer NOT NULL CHECK (duration_ms >= 0),
       reviewed_at     timestamptz NOT NULL
     );
+    -- hampir semua hitungan (jatah kartu baru, statistik) menyaring per user dan waktu
+    CREATE INDEX review_logs_user_reviewed_idx ON review_logs (user_id, reviewed_at);
   `);
 }
 

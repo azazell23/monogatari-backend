@@ -3,7 +3,6 @@ import bcrypt from "bcryptjs";
 import type { User } from "../user/user.schema.js";
 import type { LoginBody, MeResponse, RegisterBody } from "./auth.schema.js";
 import type { SubscriptionService } from "../subscription/subscription.service.js";
-import type { UserService } from "../user/user.service.js";
 
 const BCRYPT_COST = 10;
 
@@ -105,8 +104,8 @@ export function createAuthService(
         throw app.httpErrors.notFound("User kemungkinan dihapus");
       }
       const user = toUser(row);
-      const premium = await subscription.getSubscriptionStatus(user);
-      return { ...user, premium };
+      const subscription_ = await subscription.getSubscription(userId);
+      return { ...user, subscription: subscription_ };
     },
 
     createToken(user: User): string {

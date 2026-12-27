@@ -1,6 +1,6 @@
 import { Type, type Static } from "typebox";
 import { User } from "../user/user.schema.js";
-import { PremiumStatus } from "../subscription/subscription.schema.js";
+import { Subscription } from "../subscription/subscription.schema.js";
 
 // ===== POST /v1/auth/register =====
 export const RegisterBody = Type.Object(
@@ -33,6 +33,6 @@ export type AuthResponse = Static<typeof AuthResponse>;
 // ===== GET /v1/me =====
 export const MeResponse = Type.Object({
   ...User.properties,
-  premium: PremiumStatus,
+  subscription: Subscription,
 });
 export type MeResponse = Static<typeof MeResponse>;

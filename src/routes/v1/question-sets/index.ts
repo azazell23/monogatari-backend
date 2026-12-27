@@ -14,19 +14,19 @@ import { createQuestionService } from "../../../modules/question/question.servic
 
 const question: FastifyPluginAsyncTypebox = async (app) => {
   const handler = createQuestionHandler(createQuestionService(app));
-  app.get(
-    "/:set_id",
-    {
-      config: { public: false },
-      schema: {
-        tags: ["Question sets"],
-        summary: "Get a question set",
-        params: QuestionSetParams,
-        response: { 200: QuestionSet },
-      },
-    },
-    handler.getQuestionBySetId,
-  );
+  // app.get(
+  //   "/:set_id",
+  //   {
+  //     config: { public: false },
+  //     schema: {
+  //       tags: ["Question sets"],
+  //       summary: "Get a question set",
+  //       params: QuestionSetParams,
+  //       response: { 200: QuestionSet },
+  //     },
+  //   },
+  //   handler.getQuestionBySetId,
+  // );
 };
 
 export default question;

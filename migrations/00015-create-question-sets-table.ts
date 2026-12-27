@@ -5,7 +5,7 @@ export async function up(client: Client) {
     CREATE TABLE question_sets (
       id              text PRIMARY KEY,
       meeting_id      text NOT NULL,              
-      kind            text NOT NULL CHECK (kind IN ('latihan', 'minitest', 'simulasi')),
+      kind            text NOT NULL CHECK (kind IN ('latihan', 'simulasi')),
       title           text,
       time_limit_sec  integer DEFAULT -1
     );

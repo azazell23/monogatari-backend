@@ -59,18 +59,18 @@ const flashcards: FastifyPluginAsyncTypebox = async (app) => {
     handler.review,
   );
 
-  app.delete(
-    "/:id",
-    {
-      schema: {
-        tags: ["Flashcards"],
-        summary: "Delete a flashcard",
-        params: FlashcardParams,
-        response: { 204: Type.Null() },
-      },
-    },
-    handler.delete,
-  );
+  // app.delete(
+  //   "/:id",
+  //   {
+  //     schema: {
+  //       tags: ["Flashcards"],
+  //       summary: "Delete a flashcard",
+  //       params: FlashcardParams,
+  //       response: { 204: Type.Null() },
+  //     },
+  //   },
+  //   handler.delete,
+  // );
 };
 
 export default flashcards;

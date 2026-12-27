@@ -27,6 +27,9 @@ export function createMeetingHandler(service: MeetingService) {
         step: req.body.step,
       });
     },
+    async getQuota(req: FastifyRequest) {
+      return service.getQuota(req.user.sub);
+    },
     async getNextMeeting(req: FastifyRequest) {
       return service.getNextMeeting(req.user.sub);
     },

@@ -427,7 +427,6 @@ PK gabungan: (`attempt_id`, `question_id`).
 | `code` | text, PK | Kode paket |
 | `name` | text, NOT NULL | Nama paket |
 | `price` | integer, NOT NULL | Harga Rupiah |
-| `extra_ticket` | integer, NOT NULL, default 0 | Tiket tambahan |
 | `duration_days` | integer, NOT NULL | Durasi |
 | `is_active` | boolean, NOT NULL, default true | Status penjualan |
 

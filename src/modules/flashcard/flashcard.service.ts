@@ -22,6 +22,10 @@ export const SLOW_MIN_MS = 10_000;
 /** Di atas ini dianggap HP ditinggal: waktu diabaikan, jawaban benar = Good. */
 export const IDLE_MIN_MS = 10 * 60_000;
 
+// ---- Aturan kartu baru ---------------------------------------------------------
+/** Kartu baru baru bisa dikerjakan 24 jam setelah dibuat (selesai meeting). */
+export const NEW_CARD_DELAY_MS = 24 * 60 * 60_000;
+
 const RATING_NAME: Record<FlashcardRatingValue, FlashcardRating> = {
   1: "again",
   2: "hard",
@@ -137,10 +141,11 @@ function toFlashcard(row: FlashcardRow): Flashcard {
 }
 
 // Nilai awal FSRS untuk kartu baru, urutannya sama dengan kolom di INSERT di bawah.
+// due digeser 24 jam supaya kartu tidak bisa dikerjakan di hari yang sama dengan meeting-nya.
 function initialSchedule(now: Date) {
   const s = createInitialSchedule(now);
   return [
-    new Date(s.due),
+    new Date(now.getTime() + NEW_CARD_DELAY_MS),
     s.stability,
     s.difficulty,
     s.elapsedDays,
@@ -159,6 +164,30 @@ const INSERT_COLUMNS = `
 `;
 
 export function createFlashcardService(app: FastifyInstance) {
+  /** Kartu yang bisa dikerjakan sekarang (sama persis dengan isi /due). */
+  async function countPending(userId: string): Promise<number> {
+    const { rows } = await app.pg.query<{ n: number }>(
+      `SELECT count(*)::int AS n
+       FROM cards c
+       JOIN questions q ON q.id = c.question_id
+       JOIN question_sets qs ON qs.id = q.set_id
+       JOIN meetings m ON m.id = qs.meeting_id
+       WHERE c.user_id = $1 AND c.due <= now() AND m.status = 'published'`,
+      [userId],
+    );
+    return rows[0]?.n ?? 0;
+  }
+
+  /** Beban hari ini: jumlah kartu BERBEDA yang direview sejak 00:00 waktu server DB. */
+  async function countReviewedToday(userId: string): Promise<number> {
+    const { rows } = await app.pg.query<{ n: number }>(
+      `SELECT count(DISTINCT card_id)::int AS n FROM review_logs
+       WHERE user_id = $1 AND reviewed_at >= date_trunc('day', now())`,
+      [userId],
+    );
+    return rows[0]?.n ?? 0;
+  }
+
   async function findOne(userId: string, id: string): Promise<Flashcard> {
     const { rows } = await app.pg.query<FlashcardRow>(
       `${CARD_SELECT} WHERE c.user_id = $1 AND c.id = $2`,
@@ -278,6 +307,12 @@ export function createFlashcardService(app: FastifyInstance) {
             reviewedAt: p.reviewed_at.toISOString(),
           };
         } else {
+          // Kartu baru dari meeting baru bisa dikerjakan 24 jam setelah dibuat (sama dengan /due).
+          if (card.state === 0 && card.due.getTime() > Date.now()) {
+            throw app.httpErrors.conflict(
+              `Kartu baru bisa dikerjakan mulai ${card.due.toISOString()}`,
+            );
+          }
           const helpUsed = input.helpUsed ?? false;
           const rating = ratingFromAnswer({
             correct: input.correct,
@@ -383,6 +418,9 @@ export function createFlashcardService(app: FastifyInstance) {
       );
       return rows.map(toFlashcard);
     },
+
+    countPending,
+    countReviewedToday,
 
     async delete(userId: string, id: string): Promise<void> {
       const { rowCount } = await app.pg.query(

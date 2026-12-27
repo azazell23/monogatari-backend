@@ -1,9 +1,8 @@
 import Type, { type Static } from "typebox";
 
 export const QuestionSetKind = Type.Union([
-  Type.Literal("latihan"),
-  Type.Literal("minitest"),
-  Type.Literal("simulasi"),
+  Type.Literal("latihan"), // soal latihan meeting (ex_<meeting>_c, ex_<meeting>_as)
+  Type.Literal("simulasi"), // simulasi JFT-Basic
 ]);
 export type QuestionSetKind = Static<typeof QuestionSetKind>;
 

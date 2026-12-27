@@ -7,6 +7,7 @@ import { createMeetingService } from "../../../modules/meeting/meeting.service.j
 import {
   MeetingParams,
   MeetingProgress,
+  MeetingQuota,
   MeetingWithProgress,
   SimplerMeeting,
   UpdateProgressBody,
@@ -25,6 +26,20 @@ const meetings: FastifyPluginAsyncTypebox = async (app) => {
       question: createQuestionService(app),
       flashcard: createFlashcardService(app),
     }),
+  );
+
+  app.get(
+    "/quota",
+    {
+      config: { public: false },
+      schema: {
+        tags: ["Meetings"],
+        summary:
+          "Kuota meeting hari ini (ulangan harus beres, kuota tergantung beban review)",
+        response: { 200: MeetingQuota },
+      },
+    },
+    handler.getQuota,
   );
 
   app.get(

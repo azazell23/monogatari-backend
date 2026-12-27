@@ -18,10 +18,11 @@ export const Subscription = Type.Object({
 });
 export type Subscription = Static<typeof Subscription>;
 
-// Ringkasan status premium (dipakai di /me, /sync, dll.)
-export const PremiumStatus = Type.Object({
-  active: Type.Boolean(),
-  planCode: Type.Union([Type.String(), Type.Null()]),
-  endAt: Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+export const Plan = Type.Object({
+  code: Type.String(),
+  name: Type.String(),
+  price: Type.Integer(),
+  durationDays: Type.Integer(),
+  isActive: Type.Boolean(),
 });
-export type PremiumStatus = Static<typeof PremiumStatus>;
+export type Plan = Static<typeof Plan>;

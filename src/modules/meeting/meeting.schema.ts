@@ -95,6 +95,16 @@ export const MeetingParams = Type.Object({
 });
 export type MeetingParams = Static<typeof MeetingParams>;
 
+// Kuota meeting harian (waktu server). Meeting dihitung saat SELESAI (ketiga step beres).
+export const MeetingQuota = Type.Object({
+  pendingReviews: Type.Integer({ minimum: 0 }), // kartu yang harus dikerjakan dulu
+  reviewLoad: Type.Integer({ minimum: 0 }), // kartu berbeda yang sudah direview hari ini
+  meetingsDone: Type.Integer({ minimum: 0 }), // meeting yang selesai hari ini
+  meetingsMax: Type.Integer({ minimum: 0 }), // kuota hari ini, tergantung reviewLoad
+  canStart: Type.Boolean(),
+});
+export type MeetingQuota = Static<typeof MeetingQuota>;
+
 export const CreateProgressBody = Type.Object({
   userId: Type.String({ minLength: 1 }),
   meetingId: Type.String({ minLength: 1 }),

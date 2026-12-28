@@ -16,7 +16,7 @@ const users: FastifyPluginAsyncTypebox = async (app) => {
         tags: ["Users"],
         summary: "Update the current user's profile",
         body: SetProfileBody,
-        response: { 201: UserProfile },
+        response: { 200: UserProfile },
       },
     },
     handler.setProfile,

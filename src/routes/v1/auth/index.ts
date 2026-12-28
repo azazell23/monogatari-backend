@@ -8,10 +8,14 @@ import {
   RegisterBody,
 } from "../../../modules/auth/auth.schema.js";
 import { createSubscriptionService } from "../../../modules/subscription/subscription.service.js";
+import { createUserService } from "../../../modules/user/user.service.js";
 
 const auth: FastifyPluginAsyncTypebox = async (app) => {
   const subscriptions = createSubscriptionService(app);
-  const handler = createAuthHandler(createAuthService(app, subscriptions));
+  const users = createUserService(app);
+  const handler = createAuthHandler(
+    createAuthService(app, subscriptions, users),
+  );
 
   // POST /v1/auth/register  (publik)
   app.post(

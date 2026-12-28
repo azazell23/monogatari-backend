@@ -1,24 +1,20 @@
 import type { FastifyInstance } from "fastify";
 import type {
-  DayCode,
-  Exam,
+  Profile,
   SetProfileBody,
   UserProfile,
 } from "./user.schema.js";
 
 type UserProfileRow = {
   user_id: string;
-  exam: Exam | null;
   exam_date: Date | null;
-  study_days: DayCode[] | null;
-  remind_at: string | null;
+  study_time: "pagi" | "siang" | "sore" | "malam" | null;
   heard_from: string[] | null;
-  help_stage: number | null;
+  lpk_source: string | null;
   onboarded_at: Date | null;
   intro_seen: boolean;
   tutorial_seen: boolean;
-  sim_free_used: boolean;
-  updated_at: Date;
+  updated_at: Date | null;
 };
 
 // Date → "YYYY-MM-DD" memakai tanggal lokal (bukan toISOString, lihat catatan)
@@ -29,51 +25,84 @@ function toDateOnly(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
-function toUserProfile(row: UserProfileRow): UserProfile {
+function toProfile(row: UserProfileRow): Profile {
   return {
-    userId: row.user_id,
-    exam: row.exam,
     examDate: row.exam_date ? toDateOnly(row.exam_date) : null,
-    studyDays: row.study_days,
-    remindAt: row.remind_at ? row.remind_at.slice(0, 5) : null,
+    studyTime: row.study_time,
     heardFrom: row.heard_from,
-    helpStage: row.help_stage,
+    lpkSource: row.lpk_source,
     onboardedAt: row.onboarded_at ? row.onboarded_at.toISOString() : null,
     introSeen: row.intro_seen,
     tutorialSeen: row.tutorial_seen,
-    simFreeUsed: row.sim_free_used,
-    updatedAt: row.updated_at.toISOString(),
+    updatedAt: row.updated_at ? row.updated_at.toISOString() : null,
   };
 }
 
 export function createUserService(app: FastifyInstance) {
   return {
+    async getProfile(userId: string): Promise<Profile> {
+      const { rows } = await app.pg.query<UserProfileRow>(
+        `SELECT user_id, exam_date, study_time, heard_from, lpk_source,
+                onboarded_at, intro_seen, tutorial_seen, updated_at
+         FROM user_profiles
+         WHERE user_id = $1`,
+        [userId],
+      );
+      const row = rows[0];
+      if (!row) {
+        return {
+          examDate: null,
+          studyTime: null,
+          heardFrom: null,
+          lpkSource: null,
+          onboardedAt: null,
+          introSeen: false,
+          tutorialSeen: false,
+          updatedAt: null,
+        };
+      }
+      return toProfile(row);
+    },
+
     async setProfile(
       userId: string,
       input: SetProfileBody,
     ): Promise<UserProfile> {
       const { rows } = await app.pg.query<UserProfileRow>(
         `
-        INSERT INTO user_profiles (user_id, exam, exam_date, study_days, remind_at, heard_from, help_stage)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        INSERT INTO user_profiles (
+          user_id, exam_date, study_time, heard_from, lpk_source,
+          onboarded_at, intro_seen, tutorial_seen
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, false), COALESCE($8, false))
         ON CONFLICT (user_id) DO UPDATE SET
-          exam        = COALESCE(EXCLUDED.exam,        user_profiles.exam),
-          exam_date   = COALESCE(EXCLUDED.exam_date,   user_profiles.exam_date),
-          study_days  = COALESCE(EXCLUDED.study_days,  user_profiles.study_days),
-          remind_at   = COALESCE(EXCLUDED.remind_at,   user_profiles.remind_at),
-          heard_from  = COALESCE(EXCLUDED.heard_from,  user_profiles.heard_from),
-          help_stage  = COALESCE(EXCLUDED.help_stage,  user_profiles.help_stage),
-          updated_at  = now()
-        RETURNING *
+          exam_date    = CASE WHEN $9 THEN EXCLUDED.exam_date ELSE user_profiles.exam_date END,
+          study_time   = CASE WHEN $10 THEN EXCLUDED.study_time ELSE user_profiles.study_time END,
+          heard_from   = CASE WHEN $11 THEN EXCLUDED.heard_from ELSE user_profiles.heard_from END,
+          lpk_source   = CASE WHEN $12 THEN EXCLUDED.lpk_source ELSE user_profiles.lpk_source END,
+          onboarded_at = CASE WHEN $13 THEN EXCLUDED.onboarded_at ELSE user_profiles.onboarded_at END,
+          intro_seen   = CASE WHEN $14 THEN EXCLUDED.intro_seen ELSE user_profiles.intro_seen END,
+          tutorial_seen = CASE WHEN $15 THEN EXCLUDED.tutorial_seen ELSE user_profiles.tutorial_seen END,
+          updated_at   = now()
+        RETURNING user_id, exam_date, study_time, heard_from, lpk_source,
+                  onboarded_at, intro_seen, tutorial_seen, updated_at
         `,
         [
           userId,
-          input.exam,
-          input.examDate,
-          input.studyDays,
-          input.remindAt,
-          input.heardFrom,
-          input.helpStage,
+          input.examDate ?? null,
+          input.studyTime ?? null,
+          input.heardFrom ?? null,
+          input.lpkSource ?? null,
+          input.onboardedAt ?? null,
+          input.introSeen ?? null,
+          input.tutorialSeen ?? null,
+          input.examDate !== undefined,
+          input.studyTime !== undefined,
+          input.heardFrom !== undefined,
+          input.lpkSource !== undefined,
+          input.onboardedAt !== undefined,
+          input.introSeen !== undefined,
+          input.tutorialSeen !== undefined,
         ],
       );
       const row = rows[0];
@@ -81,7 +110,7 @@ export function createUserService(app: FastifyInstance) {
         throw new Error("INSERT user_profiles tidak mengembalikan row");
       }
 
-      return toUserProfile(row);
+      return { userId: row.user_id, ...toProfile(row) };
     },
   };
 }

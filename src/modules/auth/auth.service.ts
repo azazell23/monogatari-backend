@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import type { User } from "../user/user.schema.js";
 import type { LoginBody, MeResponse, RegisterBody } from "./auth.schema.js";
 import type { SubscriptionService } from "../subscription/subscription.service.js";
+import type { UserService } from "../user/user.service.js";
 
 const BCRYPT_COST = 10;
 
@@ -31,6 +32,7 @@ function toUser(row: UserRow): User {
 export function createAuthService(
   app: FastifyInstance,
   subscription: SubscriptionService,
+  users: UserService,
 ) {
   return {
     async register(input: RegisterBody): Promise<User> {
@@ -104,8 +106,11 @@ export function createAuthService(
         throw app.httpErrors.notFound("User kemungkinan dihapus");
       }
       const user = toUser(row);
-      const subscription_ = await subscription.getSubscription(userId);
-      return { ...user, subscription: subscription_ };
+      const [profile, subscription_] = await Promise.all([
+        users.getProfile(userId),
+        subscription.getSubscription(userId),
+      ]);
+      return { ...user, profile, subscription: subscription_ };
     },
 
     createToken(user: User): string {

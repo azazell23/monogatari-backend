@@ -11,65 +11,54 @@ export const User = Type.Object({
 });
 export type User = Static<typeof User>;
 
-export const Exam = Type.Union([
-  Type.Literal("JFT-Basic"),
-  Type.Literal("JLPT N4"),
+export const StudyTime = Type.Union([
+  Type.Literal("pagi"),
+  Type.Literal("siang"),
+  Type.Literal("sore"),
+  Type.Literal("malam"),
 ]);
-export type Exam = Static<typeof Exam>;
+export type StudyTime = Static<typeof StudyTime>;
 
-export const DayCode = Type.Union([
-  Type.Literal("Sen"),
-  Type.Literal("Sel"),
-  Type.Literal("Rab"),
-  Type.Literal("Kam"),
-  Type.Literal("Jum"),
-  Type.Literal("Sab"),
-  Type.Literal("Min"),
-]);
-export type DayCode = Static<typeof DayCode>;
-
-export const UserProfile = Type.Object({
-  userId: Type.String({ format: "uuid" }),
-  exam: Type.Union([Exam, Type.Null()]),
+export const Profile = Type.Object({
   examDate: Type.Union([Type.String({ format: "date" }), Type.Null()]),
-  studyDays: Type.Union([Type.Array(DayCode), Type.Null()]),
-  remindAt: Type.Union([
-    Type.String({ pattern: "^\\d{2}:\\d{2}(:\\d{2})?$" }),
-    Type.Null(),
-  ]),
+  studyTime: Type.Union([StudyTime, Type.Null()]),
   heardFrom: Type.Union([Type.Array(Type.String()), Type.Null()]),
-  helpStage: Type.Union([
-    Type.Integer({ minimum: 0, maximum: 2 }),
-    Type.Null(),
-  ]),
+  lpkSource: Type.Union([Type.String(), Type.Null()]),
   onboardedAt: Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
   introSeen: Type.Boolean(),
   tutorialSeen: Type.Boolean(),
-  simFreeUsed: Type.Boolean(),
-  updatedAt: Type.String({ format: "date-time" }),
+  updatedAt: Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+});
+export type Profile = Static<typeof Profile>;
+
+export const UserProfile = Type.Object({
+  userId: Type.String({ format: "uuid" }),
+  ...Profile.properties,
 });
 export type UserProfile = Static<typeof UserProfile>;
 
 export const SetProfileBody = Type.Object(
   {
-    exam: Type.Optional(Exam),
     examDate: Type.Optional(
       Type.Union([Type.String({ format: "date" }), Type.Null()]),
     ),
-    studyDays: Type.Optional(
-      Type.Array(DayCode, { minItems: 1, maxItems: 7, uniqueItems: true }),
-    ),
-    remindAt: Type.Optional(
-      Type.Union([Type.String({ pattern: "^\\d{2}:\\d{2}$" }), Type.Null()]),
-    ),
+    studyTime: Type.Optional(Type.Union([StudyTime, Type.Null()])),
     heardFrom: Type.Optional(
-      Type.Array(Type.String({ minLength: 1, maxLength: 50 }), {
-        maxItems: 10,
-      }),
+      Type.Union([
+        Type.Array(Type.String({ minLength: 1, maxLength: 100 }), {
+          maxItems: 20,
+        }),
+        Type.Null(),
+      ]),
     ),
-    helpStage: Type.Optional(
-      Type.Union([Type.Integer({ minimum: 0, maximum: 2 }), Type.Null()]),
+    lpkSource: Type.Optional(
+      Type.Union([Type.String({ minLength: 1, maxLength: 255 }), Type.Null()]),
     ),
+    onboardedAt: Type.Optional(
+      Type.Union([Type.String({ format: "date-time" }), Type.Null()]),
+    ),
+    introSeen: Type.Optional(Type.Boolean()),
+    tutorialSeen: Type.Optional(Type.Boolean()),
   },
   {
     additionalProperties: false,

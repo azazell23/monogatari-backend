@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { PoolClient } from "pg";
+import { applyExamCutoff, getExamCutoffDate } from "../../utils/exam-cutoff.js";
 import {
   createFlashcard as createInitialSchedule,
   reviewFlashcard,
@@ -156,11 +157,12 @@ function toFlashcard(row: FlashcardRow): Flashcard {
 }
 
 // Nilai awal FSRS untuk kartu baru, urutannya sama dengan kolom di INSERT di bawah.
-// due digeser 24 jam supaya kartu tidak bisa dikerjakan di hari yang sama dengan meeting-nya.
-function initialSchedule(now: Date) {
+// due digeser 24 jam supaya kartu tidak bisa dikerjakan di hari yang sama dengan meeting-nya,
+// lalu dipotong ke H-1 ujian kalau berlaku (lihat applyExamCutoff).
+function initialSchedule(now: Date, examDate: string | null = null) {
   const s = createInitialSchedule(now);
   return [
-    new Date(now.getTime() + NEW_CARD_DELAY_MS),
+    applyExamCutoff(new Date(now.getTime() + NEW_CARD_DELAY_MS), now, examDate),
     s.stability,
     s.difficulty,
     s.elapsedDays,
@@ -230,12 +232,13 @@ export function createFlashcardService(app: FastifyInstance) {
       }
 
       const now = new Date();
+      const examDate = await getExamCutoffDate(app.pg, userId);
       const { rows } = await app.pg.query<{ id: string }>(
         `INSERT INTO cards (${INSERT_COLUMNS})
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $3)
          ON CONFLICT (user_id, question_id) DO NOTHING
          RETURNING id`,
-        [userId, questionId, now, ...initialSchedule(now)],
+        [userId, questionId, now, ...initialSchedule(now, examDate)],
       );
       if (!rows[0])
         throw app.httpErrors.conflict("Flashcard untuk soal ini sudah ada");
@@ -254,6 +257,7 @@ export function createFlashcardService(app: FastifyInstance) {
       meetingId: string,
     ): Promise<number> {
       const now = new Date();
+      const examDate = await getExamCutoffDate(client, userId);
       const { rowCount } = await client.query(
         `INSERT INTO cards (${INSERT_COLUMNS})
          SELECT $1, q.id, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $3
@@ -262,7 +266,7 @@ export function createFlashcardService(app: FastifyInstance) {
          WHERE qs.meeting_id = $2 AND qs.kind = 'latihan'
          ORDER BY qs.id, q.order_no
          ON CONFLICT (user_id, question_id) DO NOTHING`,
-        [userId, meetingId, now, ...initialSchedule(now)],
+        [userId, meetingId, now, ...initialSchedule(now, examDate)],
       );
       return rowCount ?? 0;
     },
@@ -280,14 +284,18 @@ export function createFlashcardService(app: FastifyInstance) {
     ): Promise<number> {
       if (questionIds.length === 0) return 0;
       const now = new Date();
+      const examDate = await getExamCutoffDate(client, userId);
       const [, ...rest] = initialSchedule(now);
-      const dues = questionIds.map(
-        (_, i) =>
+      const dues = questionIds.map((_, i) =>
+        applyExamCutoff(
           new Date(
             now.getTime() +
               NEW_CARD_DELAY_MS +
               Math.floor(i / SIMULATION_CARDS_PER_DAY) * 24 * 60 * 60_000,
           ),
+          now,
+          examDate,
+        ),
       );
       const { rowCount } = await client.query(
         `INSERT INTO cards (${INSERT_COLUMNS})
@@ -390,6 +398,12 @@ export function createFlashcardService(app: FastifyInstance) {
             reviewedAt,
           );
           const next = result.card;
+          // Premium + ada tanggal ujian: jadwal tidak boleh lewat H-1 ujian.
+          const due = applyExamCutoff(
+            new Date(next.due),
+            reviewedAt,
+            await getExamCutoffDate(client, userId),
+          );
 
           await client.query(
             `UPDATE cards SET
@@ -399,7 +413,7 @@ export function createFlashcardService(app: FastifyInstance) {
              WHERE id = $1`,
             [
               card.id,
-              new Date(next.due),
+              due,
               next.stability,
               next.difficulty,
               next.elapsedDays,

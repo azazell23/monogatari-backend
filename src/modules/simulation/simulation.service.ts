@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { PoolClient } from "pg";
+import { isPremium } from "../../utils/premium.js";
 import type { FlashcardService } from "../flashcard/flashcard.service.js";
 import type { QuestionType } from "../question/question.schema.js";
 import type {
@@ -125,16 +126,6 @@ export function createSimulationService(
     } finally {
       client.release();
     }
-  }
-
-  async function isPremium(db: Db, userId: string): Promise<boolean> {
-    const { rows } = await db.query(
-      `SELECT 1 FROM subscriptions
-       WHERE user_id = $1 AND status = 'active' AND start_at <= now() AND end_at > now()
-       LIMIT 1`,
-      [userId],
-    );
-    return rows.length > 0;
   }
 
   /** Alasan user tidak boleh mulai simulasi sekarang, atau null kalau boleh. */

@@ -33,3 +33,17 @@ export const KanjiParams = Type.Object({
   kanji_char: Type.String({ minLength: 1 }),
 });
 export type KanjiParams = Static<typeof KanjiParams>;
+
+// ---- Kanji ---------------------------------------------------------------------
+
+export const KanjiListItem = Type.Object({
+  char: Type.String(),
+  meaning: Type.Union([Type.String(), Type.Null()]),
+  onyomi: Type.Union([Type.String(), Type.Null()]),
+  kunyomi: Type.Union([Type.String(), Type.Null()]),
+  meetingId: Type.String(), // meeting tempat kanji ini diajarkan
+});
+export type KanjiListItem = Static<typeof KanjiListItem>;
+
+export const KanjiList = Type.Array(KanjiListItem);
+export type KanjiList = Static<typeof KanjiList>;

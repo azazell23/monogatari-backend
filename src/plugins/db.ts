@@ -9,6 +9,7 @@ export default fp(
       user: app.config.DB_USER,
       password: app.config.DB_PASSWORD,
       database: app.config.DB_NAME,
+      options: "-c timezone=Asia/Jakarta",
     });
   },
   { name: "db" },

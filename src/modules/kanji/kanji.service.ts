@@ -1,5 +1,10 @@
 import type { FastifyInstance } from "fastify";
-import type { Kanji, KanjiExample, KanjiPart } from "./kanji.schema.js";
+import type {
+  Kanji,
+  KanjiExample,
+  KanjiList,
+  KanjiPart,
+} from "./kanji.schema.js";
 
 type KanjiRow = {
   char: string;
@@ -159,6 +164,29 @@ export function createKanjiService(app: FastifyInstance) {
         throw app.httpErrors.notFound(`Kanji "${kanjiChar}" not found`);
       }
       return kanji;
+    },
+    /** Kanji yang diajarkan di meeting published, urut sesuai meeting. */
+    async listKanji(): Promise<KanjiList> {
+      const { rows } = await app.pg.query<{
+        char: string;
+        meaning: string | null;
+        reading_on_yomi: string | null;
+        reading_kun_yomi: string | null;
+        meeting_id: string;
+      }>(
+        `SELECT k.char, k.meaning, k.reading_on_yomi, k.reading_kun_yomi, mk.meeting_id
+         FROM meeting_kanji mk
+         JOIN meetings m ON m.id = mk.meeting_id AND m.status = 'published'
+         JOIN kanji k ON k.char = mk.kanji_char
+         ORDER BY m.order_no, mk.order_no`,
+      );
+      return rows.map((r) => ({
+        char: r.char,
+        meaning: r.meaning,
+        onyomi: r.reading_on_yomi,
+        kunyomi: r.reading_kun_yomi,
+        meetingId: r.meeting_id,
+      }));
     },
     getByChars,
   };

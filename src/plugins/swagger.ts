@@ -40,6 +40,9 @@ export default fp(
             name: "Subscriptions",
             description: "Plans, trial, and premium status",
           },
+          { name: "Kana", description: "Hiragana and katakana list" },
+          { name: "Kanji", description: "Kanji taught in published meetings" },
+          { name: "Words", description: "Vocabulary from published stories" },
         ],
       },
     });

@@ -7,5 +7,8 @@ export function createKanjiHandler(service: KanjiService) {
     async getByChar(req: FastifyRequest<{ Params: KanjiParams }>) {
       return service.getByChar(req.params.kanji_char);
     },
+    async listKanji() {
+      return service.listKanji();
+    },
   };
 }

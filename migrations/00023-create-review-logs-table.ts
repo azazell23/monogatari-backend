@@ -19,6 +19,8 @@ export async function up(client: Client) {
     );
     -- hampir semua hitungan (jatah kartu baru, statistik) menyaring per user dan waktu
     CREATE INDEX review_logs_user_reviewed_idx ON review_logs (user_id, reviewed_at);
+    -- rating terakhir per kartu (statistik kondisi kartu)
+    CREATE INDEX review_logs_card_reviewed_idx ON review_logs (card_id, reviewed_at DESC);
   `);
 }
 

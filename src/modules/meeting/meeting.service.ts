@@ -538,9 +538,11 @@ export function createMeetingService(
         const { rows } = await client.query<MeetingProgressRow>(
           `
           UPDATE user_meeting_progress
-          SET learn_done_at = CASE WHEN $1 THEN NOW() ELSE learn_done_at END,
-              story_done_at = CASE WHEN $2 THEN NOW() ELSE story_done_at END,
-              exercise_done_at = CASE WHEN $3 THEN NOW() ELSE exercise_done_at END
+          -- COALESCE: step yang sudah selesai tetap menyimpan waktu selesai pertamanya,
+          -- supaya memanggil ulang tidak menggeser kuota harian, statistik mingguan, dan streak.
+          SET learn_done_at = CASE WHEN $1 THEN COALESCE(learn_done_at, NOW()) ELSE learn_done_at END,
+              story_done_at = CASE WHEN $2 THEN COALESCE(story_done_at, NOW()) ELSE story_done_at END,
+              exercise_done_at = CASE WHEN $3 THEN COALESCE(exercise_done_at, NOW()) ELSE exercise_done_at END
           WHERE user_id = $4
             AND meeting_id = $5
             AND EXISTS (

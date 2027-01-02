@@ -35,5 +35,6 @@ export const MeResponse = Type.Object({
   ...User.properties,
   profile: Profile,
   subscription: Subscription,
+  streak: Type.Integer({ minimum: 0 }), // hari berturut-turut menyelesaikan meeting
 });
 export type MeResponse = Static<typeof MeResponse>;

@@ -3,6 +3,8 @@ import type {
   Kana,
   KanaGroup,
   KanaGroupParams,
+  KanaList,
+  KanaListRow,
   KanaScript,
 } from "./kana.schema.js";
 
@@ -44,9 +46,7 @@ export function createKanaService(app: FastifyInstance) {
       );
       const group = rows[0];
       if (!group) {
-        throw app.httpErrors.notFound(
-          `Kana group "${input.key}" not found`,
-        );
+        throw app.httpErrors.notFound(`Kana group "${input.key}" not found`);
       }
 
       return {
@@ -76,6 +76,38 @@ export function createKanaService(app: FastifyInstance) {
         [key],
       );
       return rows.map(toKana);
+    },
+    /** Semua kana, dipisah hiragana/katakana, per baris あかさたな. */
+    async listKana(): Promise<KanaList> {
+      const { rows } = await app.pg.query<{
+        script: "hiragana" | "katakana";
+        group_key: string;
+        row_char: string;
+        char: string;
+        romaji: string;
+        order_no: number;
+      }>(
+        // Urutan row_char di Unicode sudah mengikuti urutan あかさたな (juga untuk katakana).
+        `SELECT kg.script, kg.key AS group_key, kg.row_char, k.char, k.romaji, k.order_no
+         FROM kana k
+         JOIN kana_groups kg ON kg.key = k.group_key
+         ORDER BY kg.script, kg.row_char, k.order_no`,
+      );
+
+      const result: KanaList = { hiragana: [], katakana: [] };
+      let current: KanaListRow | null = null;
+      for (const r of rows) {
+        if (!current || current.groupKey !== r.group_key) {
+          current = { groupKey: r.group_key, rowChar: r.row_char, chars: [] };
+          result[r.script].push(current);
+        }
+        current.chars.push({
+          char: r.char,
+          romaji: r.romaji,
+          position: r.order_no,
+        });
+      }
+      return result;
     },
   };
 }

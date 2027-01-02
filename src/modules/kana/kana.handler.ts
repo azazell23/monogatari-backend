@@ -9,5 +9,8 @@ export function createKanaHandler(service: KanaService) {
       const kana = await service.getKanaByGroup({ key });
       return kana;
     },
+    async listKana() {
+      return service.listKana();
+    },
   };
 }

@@ -7,5 +7,8 @@ export function createWordHandler(service: WordService) {
     async getById(req: FastifyRequest<{ Params: WordParams }>) {
       return service.getById(req.params);
     },
+    async listWords() {
+      return service.listWords();
+    },
   };
 }

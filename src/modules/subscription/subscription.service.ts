@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { ACTIVE_SUBSCRIPTION } from "../../utils/premium.js";
 
 import type {
   Plan,
@@ -104,16 +105,13 @@ export function createSubscriptionService(app: FastifyInstance) {
       });
     },
 
+    /** Langganan yang sedang aktif (aturan Premium sama dengan utils/premium.ts), atau null. */
     async getSubscription(userId: string): Promise<Subscription> {
       const { rows } = await app.pg.query<SubscriptionRow>(
-        `
-            SELECT
-                *
-            FROM
-                subscriptions
-            where
-                user_id = $1
-        `,
+        `SELECT s.* FROM subscriptions s
+         WHERE s.user_id = $1 AND ${ACTIVE_SUBSCRIPTION}
+         ORDER BY s.end_at DESC
+         LIMIT 1`,
         [userId],
       );
       const row = rows[0];

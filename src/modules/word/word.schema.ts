@@ -31,3 +31,18 @@ export const WordParams = Type.Object({
   word_id: Type.Integer({ minimum: 1 }),
 });
 export type WordParams = Static<typeof WordParams>;
+
+// ---- Kosakata ------------------------------------------------------------------
+
+export const WordListItem = Type.Object({
+  id: Type.Integer(),
+  text: Type.String(),
+  furigana: Type.Union([Type.String(), Type.Null()]),
+  romaji: Type.String(),
+  meaning: Type.Union([Type.String(), Type.Null()]),
+  meetingId: Type.String(), // meeting pertama tempat kata ini muncul di cerita
+});
+export type WordListItem = Static<typeof WordListItem>;
+
+export const WordList = Type.Array(WordListItem);
+export type WordList = Static<typeof WordList>;

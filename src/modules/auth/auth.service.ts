@@ -4,6 +4,7 @@ import type { User } from "../user/user.schema.js";
 import type { LoginBody, MeResponse, RegisterBody } from "./auth.schema.js";
 import type { SubscriptionService } from "../subscription/subscription.service.js";
 import type { UserService } from "../user/user.service.js";
+import { getMeetingStreak } from "../../utils/streak.js";
 
 const BCRYPT_COST = 10;
 
@@ -106,11 +107,12 @@ export function createAuthService(
         throw app.httpErrors.notFound("User kemungkinan dihapus");
       }
       const user = toUser(row);
-      const [profile, subscription_] = await Promise.all([
+      const [profile, subscription_, streak] = await Promise.all([
         users.getProfile(userId),
         subscription.getSubscription(userId),
+        getMeetingStreak(app.pg, userId),
       ]);
-      return { ...user, profile, subscription: subscription_ };
+      return { ...user, profile, subscription: subscription_, streak };
     },
 
     createToken(user: User): string {
